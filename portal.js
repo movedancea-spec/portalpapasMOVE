@@ -4400,12 +4400,24 @@ function fechaHoraTraje(iso) {
 // entrar al perfil de esta alumna.
 let trajesShowAlumna = [];
 
-async function actualizarTrajeShow() {
+// enVivo: la vuelve a pedir "Trajes en tiempo real" (abajo): no esconde el
+// botón mientras pregunta, para que no parpadee.
+async function actualizarTrajeShow({ enVivo = false } = {}) {
   const boton = el("btnEstadoTrajes");
-  boton.hidden = true;
-  trajesShowAlumna = [];
+  if (!enVivo) {
+    boton.hidden = true;
+    trajesShowAlumna = [];
+    trajesCanal = "";
+    trajesVersion = null;
+  }
   if (!alumnaSeleccionada) return;
   const alumnaDeEstaConsulta = alumnaSeleccionada.id;
+  // Otra hermana: sus fotos no sirven.
+  if (fotosTrajeDeAlumna !== alumnaDeEstaConsulta) {
+    fotosTrajeCache.forEach((p) => p.then((u) => URL.revokeObjectURL(u), () => {}));
+    fotosTrajeCache.clear();
+    fotosTrajeDeAlumna = alumnaDeEstaConsulta;
+  }
   try {
     const datos = await llamarWorker({
       accion: "trajeShowDeAlumna",
@@ -4415,23 +4427,87 @@ async function actualizarTrajeShow() {
     // Si mientras tanto cambió de hermana, esta respuesta ya no aplica.
     if (!alumnaSeleccionada || alumnaSeleccionada.id !== alumnaDeEstaConsulta) return;
     trajesShowAlumna = datos.activo ? datos.trajes || [] : [];
+    trajesCanal = datos.canal || "";
+    trajesVersion = datos.versionTrajes === undefined ? null : datos.versionTrajes;
     boton.textContent = "👗 Estado de trajes" + (trajesShowAlumna.length > 1 ? ` (${trajesShowAlumna.length})` : "");
     boton.hidden = !trajesShowAlumna.length;
   } catch (e) {
-    // Es un extra del perfil: si falla, simplemente no se muestra.
-    boton.hidden = true;
+    // Es un extra del perfil: si falla, simplemente no se muestra (en vivo,
+    // se queda como estaba y se reintenta en 10 s).
+    if (!enVivo) boton.hidden = true;
   }
 }
 
-function abrirEstadoTrajes() {
+function pintarEstadoTrajes() {
   const cont = el("listaEstadoTrajes");
   cont.innerHTML = "";
-  fotosTrajeUrls.forEach((u) => URL.revokeObjectURL(u));
-  fotosTrajeUrls = [];
   trajesShowAlumna.forEach((t, i) => cont.appendChild(tarjetaTrajeShow(t, i)));
+}
+
+function abrirEstadoTrajes() {
+  pintarEstadoTrajes();
   mostrarPantalla("pantallaEstadoTrajes");
   window.scrollTo({ top: 0 });
+  revisarTrajesPortal();
 }
+
+// ---------- Trajes en tiempo real (2026-11-17) ----------
+// Mientras el perfil o "Estado de trajes" están abiertos y la pestaña a la
+// vista, cada 10 s se pregunta al Worker por el número de trajes de ESTA
+// alumna (/trajes-version con el canal firmado que dio trajeShowDeAlumna; no
+// lee Airtable ni manda la clave). Si cambió (una etapa, la entrega, una
+// foto, el interruptor del portal…), se vuelven a pedir sus trajes y se
+// repintan, sin recargar la página. Con una foto ampliada abierta, espera a
+// que la cierren. Solo trajes: lo demás del portal no cambia.
+const SEGUNDOS_REVISAR_TRAJES = 10;
+let trajesCanal = "";
+let trajesVersion = null;
+let revisandoTrajesPortal = false;
+let trajesRepintarPendiente = false;
+
+const pantallaAbierta = (id) => Boolean(el(id)) && !el(id).hidden;
+const visorTrajeAbierto = () => pantallaAbierta("visorFotoTraje");
+
+function repintarEstadoTrajesEnVivo() {
+  if (!pantallaAbierta("pantallaEstadoTrajes")) return;
+  if (visorTrajeAbierto()) {
+    trajesRepintarPendiente = true;
+    return;
+  }
+  trajesRepintarPendiente = false;
+  // Ya no tiene trajes (p. ej. apagaron el interruptor): de vuelta al perfil.
+  if (!trajesShowAlumna.length) return mostrarPantalla("pantallaPerfil");
+  const y = window.scrollY;
+  pintarEstadoTrajes();
+  window.scrollTo(0, y);
+}
+
+async function revisarTrajesPortal() {
+  if (document.visibilityState !== "visible" || !trajesCanal || revisandoTrajesPortal) return;
+  if (!pantallaAbierta("pantallaPerfil") && !pantallaAbierta("pantallaEstadoTrajes")) return;
+  revisandoTrajesPortal = true;
+  const canal = trajesCanal;
+  try {
+    const resp = await fetch(`${WORKER_URL}/trajes-version?c=${encodeURIComponent(canal)}`, { cache: "no-store" });
+    if (!resp.ok) return;
+    const { v } = await resp.json();
+    if (v === undefined || v === trajesVersion) return;
+    // Un momento al azar, para que muchas familias no pidan todo a la vez.
+    await new Promise((listo) => setTimeout(listo, Math.random() * 3000));
+    if (canal !== trajesCanal) return; // cambió de hermana mientras tanto
+    await actualizarTrajeShow({ enVivo: true });
+    if (canal === trajesCanal) repintarEstadoTrajesEnVivo();
+  } catch (e) {
+    // Sin señal: se vuelve a intentar en 10 s.
+  } finally {
+    revisandoTrajesPortal = false;
+  }
+}
+
+setInterval(revisarTrajesPortal, SEGUNDOS_REVISAR_TRAJES * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") revisarTrajesPortal();
+});
 
 el("btnEstadoTrajes").addEventListener("click", abrirEstadoTrajes);
 
@@ -4772,18 +4848,26 @@ el("btnAtrasEstadoTrajes").addEventListener("click", () => mostrarPantalla("pant
 // Las sube Recepción (del traje) o el biométrico al entregar (de la entrega).
 // Solo salen aquí, con la clave de la familia: se piden por posición
 // (traje N, foto M), nunca por un link público. Tocar una la amplía.
-let fotosTrajeUrls = [];
+// Se guardan por baile + huella de sus fotos (la manda el Worker): al
+// repintar en vivo no se vuelven a bajar, y si una foto del traje cambia, la
+// huella cambia y se piden de nuevo (las posiciones pueden haberse movido).
+const fotosTrajeCache = new Map(); // llave → Promise<objectURL>
+let fotosTrajeDeAlumna = "";
 
-async function pedirFotoTraje(traje, tipo, foto) {
-  const resp = await fetch(WORKER_URL, {
+function pedirFotoTraje(traje, tipo, foto, llave) {
+  if (fotosTrajeCache.has(llave)) return fotosTrajeCache.get(llave);
+  const promesa = fetch(WORKER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ accion: "fotoTrajeFamilia", alumnaId: alumnaSeleccionada.id, ...credencialesAlumna(), traje, tipo, foto }),
+  }).then(async (resp) => {
+    if (!resp.ok) throw new Error("No se pudo cargar la foto.");
+    return URL.createObjectURL(await resp.blob());
   });
-  if (!resp.ok) throw new Error("No se pudo cargar la foto.");
-  const url = URL.createObjectURL(await resp.blob());
-  fotosTrajeUrls.push(url);
-  return url;
+  fotosTrajeCache.set(llave, promesa);
+  // Si falla, se vuelve a intentar la próxima vez.
+  promesa.catch(() => fotosTrajeCache.delete(llave));
+  return promesa;
 }
 
 function visorFotoTraje() {
@@ -4802,7 +4886,12 @@ function visorFotoTraje() {
   cerrar.textContent = "✕";
   const img = document.createElement("img");
   visor.append(cerrar, img);
-  const ocultar = () => (visor.hidden = true);
+  const ocultar = () => {
+    if (visor.hidden) return;
+    visor.hidden = true;
+    // Llegaron cambios mientras estaba abierta: ahora sí se repinta.
+    if (trajesRepintarPendiente) repintarEstadoTrajesEnVivo();
+  };
   cerrar.addEventListener("click", ocultar);
   visor.addEventListener("click", (e) => e.target === visor && ocultar());
   document.addEventListener("keydown", (e) => e.key === "Escape" && ocultar());
@@ -4810,7 +4899,7 @@ function visorFotoTraje() {
   return visor;
 }
 
-function galeriaFotosTraje(titulo, cantidad, indiceTraje, tipo, baile) {
+function galeriaFotosTraje(titulo, cantidad, indiceTraje, tipo, baile, huella = "") {
   const caja = document.createElement("div");
   caja.className = "traje-fotos";
   const t = document.createElement("p");
@@ -4828,7 +4917,7 @@ function galeriaFotosTraje(titulo, cantidad, indiceTraje, tipo, baile) {
     img.alt = alt;
     img.loading = "lazy";
     boton.appendChild(img);
-    pedirFotoTraje(indiceTraje, tipo, i)
+    pedirFotoTraje(indiceTraje, tipo, i, `${baile}|${huella}|${tipo}|${i}`)
       .then((url) => {
         img.src = url;
         boton.addEventListener("click", () => {
@@ -4905,8 +4994,8 @@ function tarjetaTrajeShow(traje, indice) {
     listo.textContent = `✅ Entregado · ${fechaHoraTraje(etapas.entregado)}`;
     tarjeta.appendChild(listo);
   }
-  if (traje.fotosEntrega) tarjeta.appendChild(galeriaFotosTraje("📸 Fotos de la entrega", traje.fotosEntrega, indice, "entrega", traje.baile));
-  if (traje.fotosTraje) tarjeta.appendChild(galeriaFotosTraje("👗 Fotos del traje", traje.fotosTraje, indice, "traje", traje.baile));
+  if (traje.fotosEntrega) tarjeta.appendChild(galeriaFotosTraje("📸 Fotos de la entrega", traje.fotosEntrega, indice, "entrega", traje.baile, traje.huellaFotos));
+  if (traje.fotosTraje) tarjeta.appendChild(galeriaFotosTraje("👗 Fotos del traje", traje.fotosTraje, indice, "traje", traje.baile, traje.huellaFotos));
   return tarjeta;
 }
 

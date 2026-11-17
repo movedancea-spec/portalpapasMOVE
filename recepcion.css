@@ -1916,3 +1916,14 @@ display:flex; align-items:center; justify-content:center; padding:16px;
 position:absolute; top:12px; right:12px; width:44px; height:44px; border-radius:50%;
 border:0; background:#fff; color:#333; font-size:20px; font-weight:700; cursor:pointer;
 }
+
+/* Trajes en tiempo real: hay cambios de otra pestaña o del biométrico y aquí
+   hay algo a medio hacer (no se pisa). */
+.aviso-trajes-nuevos{
+display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;
+margin:8px 0; padding:10px 12px; border-radius:12px;
+background:#eef4ff; border:1.5px solid #9db7ff; color:#1d3d8f;
+font-size:13.5px; font-weight:700;
+}
+.aviso-trajes-nuevos[hidden]{ display:none; }
+.aviso-trajes-nuevos .btn-chico{ width:auto; }

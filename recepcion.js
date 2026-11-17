@@ -4899,11 +4899,15 @@ function cambiarPestanaShow(nombre) {
   if (nombre === "Pagos") cargarPagosModista();
   if (nombre === "Modista") cargarLinkModista();
   if (nombre === "Entregas" && el("vistaShowEntregas")) cargarEntregasTrajes();
+  if (nombre === "Trajes" || nombre === "Entregas") revisarTrajesEnVivo();
 }
 
 async function recargarDatosShow() {
   try {
     showDatos = await llamarWorker({ accion: "showRecepcionDatos", clave: claveRecepcion });
+    // Trajes en tiempo real: estos datos ya están al día.
+    versionTrajes = typeof showDatos.versionTrajes === "number" ? showDatos.versionTrajes : null;
+    mostrarAvisoTrajes(false);
     mensajeShow("mensajeShow", "");
   } catch (e) {
     mensajeShow("mensajeShow", e.message, "error");
@@ -5587,6 +5591,7 @@ async function guardarTrajePortal(activo) {
   try {
     const datos = await llamarWorker({ accion: "showGuardarEstadoTrajePortal", clave: claveRecepcion, activo });
     showDatos.estadoTrajePortal = datos.activo === true;
+    adoptarVersionTrajes(datos.versionTrajes);
     mensajeShow("mensajeShow", datos.activo ? "✅ El portal ya muestra el estado del traje." : "✅ El portal ya no muestra el estado del traje.", "ok");
   } catch (e) {
     mensajeShow("mensajeShow", e.message, "error");
@@ -5684,6 +5689,7 @@ function editorNotaMedidas(alumna, nota) {
   cancelar.addEventListener("click", () => {
     notaEditandoAlumnaId = "";
     renderTrajesShow();
+    trasEdicionTrajes();
   });
   acciones.appendChild(cancelar);
   caja.append(texto, crearEl("p", "pista-campo", "La ve la modista en su link. Las familias no la ven."), acciones);
@@ -5694,8 +5700,10 @@ function editorNotaMedidas(alumna, nota) {
 async function guardarNotaMedidas(alumna, nota, boton) {
   boton.disabled = true;
   boton.textContent = "Guardando...";
+  operacionesTrajes++;
   try {
     const r = await llamarWorker({ accion: "showGuardarNotaMedidas", clave: claveRecepcion, alumnaId: alumna.alumnaId, nota });
+    adoptarVersionTrajes(r.versionTrajes);
     const ids = new Set(r.asignacionIds || []);
     showDatos.bailes.forEach((b) =>
       b.alumnas.forEach((a) => {
@@ -5707,7 +5715,9 @@ async function guardarNotaMedidas(alumna, nota, boton) {
   } catch (e) {
     mensajeShow("mensajeShow", e.message, "error");
   }
+  operacionesTrajes--;
   renderTrajesShow();
+  trasEdicionTrajes();
 }
 
 function botonEtapaTraje(nombre, fecha, alGuardar, interna = false) {
@@ -5809,8 +5819,10 @@ async function marcarEtapaTraje(datos, marcar, descripcion, boton) {
   // El de "↩️ Deshacer entrega" (📦 Entregas) no es un botón de etapa.
   const textoBoton = boton.querySelector(".traje-etapa-fecha") || boton;
   textoBoton.textContent = "Guardando...";
+  operacionesTrajes++;
   try {
     const r = await llamarWorker({ accion: "showMarcarEtapaTraje", clave: claveRecepcion, marcar, ...datos });
+    adoptarVersionTrajes(r.versionTrajes);
     // Se actualiza en memoria (sin recargar todo Alumnas Show).
     const ids = new Set(r.asignacionIds || []);
     showDatos.bailes.forEach((b) =>
@@ -5823,9 +5835,11 @@ async function marcarEtapaTraje(datos, marcar, descripcion, boton) {
   } catch (e) {
     mensajeShow("mensajeShow", e.message, "error");
   }
+  operacionesTrajes--;
   renderTrajesShow();
   renderRecibirTrajes();
   renderEntregas();
+  trasEdicionTrajes();
 }
 
 // ---------- Entregas de trajes (biométrico en modo entrega) ----------
@@ -5888,6 +5902,7 @@ async function guardarModoEntrega(activo) {
   try {
     const r = await llamarWorker({ accion: "entregaTrajesModoGuardar", clave: claveRecepcion, activo });
     entregasDatos.modoEntrega = r.activo === true;
+    adoptarVersionTrajes(r.versionTrajes);
     mensajeShow(
       "mensajeShow",
       r.activo
@@ -5988,12 +6003,16 @@ function abrirVisorTraje(url, alt) {
   el("imgVisorTraje").alt = alt;
   el("visorFotoTraje").hidden = false;
 }
-el("btnCerrarVisorTraje")?.addEventListener("click", () => (el("visorFotoTraje").hidden = true));
+function cerrarVisorTraje() {
+  el("visorFotoTraje").hidden = true;
+  trasEdicionTrajes();
+}
+el("btnCerrarVisorTraje")?.addEventListener("click", cerrarVisorTraje);
 el("visorFotoTraje")?.addEventListener("click", (e) => {
-  if (e.target === el("visorFotoTraje")) el("visorFotoTraje").hidden = true;
+  if (e.target === el("visorFotoTraje")) cerrarVisorTraje();
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && el("visorFotoTraje") && !el("visorFotoTraje").hidden) el("visorFotoTraje").hidden = true;
+  if (e.key === "Escape" && el("visorFotoTraje") && !el("visorFotoTraje").hidden) cerrarVisorTraje();
 });
 
 function renderEntregas() {
@@ -6135,6 +6154,7 @@ async function subirFotosTraje(asignacionId, archivos, etiqueta) {
   if (!archivos.length) return;
   etiqueta.classList.add("deshabilitado");
   let subidas = 0;
+  operacionesTrajes++;
   try {
     for (const archivo of archivos) {
       if (fotosDelTraje(asignacionId).length >= MAX_FOTOS_TRAJE) break;
@@ -6148,6 +6168,7 @@ async function subirFotosTraje(asignacionId, archivos, etiqueta) {
       const r = await resp.json().catch(() => ({}));
       if (!resp.ok || !r.success) throw new Error(r.error || "No se pudo subir la foto.");
       urlsFotosTraje.set(r.foto.archivo, URL.createObjectURL(blob));
+      adoptarVersionTrajes(r.versionTrajes);
       (entregasDatos.fotosTraje[asignacionId] = entregasDatos.fotosTraje[asignacionId] || []).push(r.foto);
       subidas++;
     }
@@ -6155,20 +6176,165 @@ async function subirFotosTraje(asignacionId, archivos, etiqueta) {
   } catch (e) {
     mensajeShow("mensajeShow", (subidas ? `Se guardaron ${subidas}. ` : "") + e.message, "error");
   }
+  operacionesTrajes--;
   renderTrajesShow();
+  trasEdicionTrajes();
 }
 
 async function borrarFotoTraje(asignacionId, foto, baile, alumna) {
   if (!window.confirm(`¿Borrar esta foto del traje ${baile.nombre} de ${alumna.nombre}? La familia ya no la verá.`)) return;
+  operacionesTrajes++;
   try {
-    await llamarWorker({ accion: "fotoTrajeEliminar", clave: claveRecepcion, fotoId: foto.id });
+    const r = await llamarWorker({ accion: "fotoTrajeEliminar", clave: claveRecepcion, fotoId: foto.id });
+    adoptarVersionTrajes(r.versionTrajes);
     entregasDatos.fotosTraje[asignacionId] = fotosDelTraje(asignacionId).filter((f) => f.id !== foto.id);
     mensajeShow("mensajeShow", "✅ Foto borrada.", "ok");
   } catch (e) {
     mensajeShow("mensajeShow", e.message, "error");
   }
+  operacionesTrajes--;
   renderTrajesShow();
+  trasEdicionTrajes();
 }
+
+// ---------- Trajes en tiempo real (2026-11-17) ----------
+// Solo 👗 Estado trajes y 📦 Entregas (decisión de Ana): cada 10 s, con la
+// pestaña a la vista y una de esas dos pestañas abierta, se pregunta al
+// Worker por el número de trajes (/trajes-version, que no lee Airtable). Si
+// cambió (otra pestaña, el biométrico, Coreografías…), se piden SOLO los
+// datos de trajes y se vuelven a dibujar esas dos pestañas, conservando
+// filtros, búsqueda, paneles abiertos y dónde estabas. Si hay algo a medio
+// hacer (nota de medidas abierta, algo guardándose o subiéndose, una foto en
+// grande), no se pisa: sale "🔄 Hay cambios nuevos en trajes" con un botón,
+// y se actualiza solo al terminar. Cada acción de trajes devuelve el número
+// nuevo: la pestaña que hizo el cambio no se recarga por él.
+const SEGUNDOS_REVISAR_TRAJES = 10;
+let versionTrajes = null; // el número de los datos que tiene esta pestaña
+let operacionesTrajes = 0; // guardados/subidas en curso
+let trajesPendientes = false; // hay cambios nuevos esperando
+let actualizandoTrajes = false;
+let revisandoVersionTrajes = false;
+
+function trajesEnEdicion() {
+  return Boolean(notaEditandoAlumnaId) || operacionesTrajes > 0 || Boolean(el("visorFotoTraje") && !el("visorFotoTraje").hidden);
+}
+
+function enPestanaDeTrajes() {
+  return Boolean(el("pantallaShow")) && !el("pantallaShow").hidden && (showPestanaActual === "Trajes" || showPestanaActual === "Entregas");
+}
+
+// Solo si es exactamente el siguiente: si es mayor, alguien más cambió algo
+// al mismo tiempo y hay que traerlo.
+function adoptarVersionTrajes(v) {
+  if (typeof v === "number" && typeof versionTrajes === "number" && v === versionTrajes + 1) versionTrajes = v;
+}
+
+function avisoTrajesNuevos() {
+  let aviso = el("avisoTrajesNuevos");
+  if (aviso || !el("mensajeShow")) return aviso;
+  aviso = crearEl("div", "aviso-trajes-nuevos");
+  aviso.id = "avisoTrajesNuevos";
+  aviso.hidden = true;
+  aviso.setAttribute("role", "status");
+  aviso.appendChild(crearEl("span", "", "🔄 Hay cambios nuevos en trajes"));
+  const boton = crearEl("button", "btn-secundario btn-chico", "Actualizar");
+  boton.type = "button";
+  boton.addEventListener("click", () => actualizarTrajesEnVivo());
+  aviso.appendChild(boton);
+  el("mensajeShow").insertAdjacentElement("afterend", aviso);
+  return aviso;
+}
+
+function mostrarAvisoTrajes(mostrar) {
+  trajesPendientes = mostrar;
+  const aviso = avisoTrajesNuevos();
+  if (aviso) aviso.hidden = !mostrar;
+}
+
+// Al terminar de editar o de guardar: si quedó algo pendiente, se pone al día.
+function trasEdicionTrajes() {
+  if (trajesPendientes && !trajesEnEdicion() && enPestanaDeTrajes()) actualizarTrajesEnVivo();
+}
+
+// Lo nuevo de trajes sobre showDatos: los bailes que siguen se actualizan
+// (activo y alumnas con sus etapas), los borrados se quitan y los nuevos se
+// agregan. Nada más de Alumnas Show cambia.
+function aplicarTrajesRecepcion(d) {
+  const nuevos = new Map(d.bailes.map((b) => [b.id, b]));
+  showDatos.bailes = showDatos.bailes.filter((b) => nuevos.has(b.id));
+  showDatos.bailes.forEach((b) => {
+    const n = nuevos.get(b.id);
+    Object.assign(b, { nombre: n.nombre, grupoId: n.grupoId, grupoNombre: n.grupoNombre, activo: n.activo, alumnas: n.alumnas });
+  });
+  const conocidos = new Set(showDatos.bailes.map((b) => b.id));
+  d.bailes
+    .filter((b) => !conocidos.has(b.id))
+    .forEach((b) => showDatos.bailes.push({ ...b, precio: null, precioVenta: null, pagosModista: 0, atraccion: "", atraccionNombre: "" }));
+  showDatos.estadoTrajePortal = d.estadoTrajePortal === true;
+}
+
+async function actualizarTrajesEnVivo() {
+  if (actualizandoTrajes || !showDatos) return;
+  actualizandoTrajes = true;
+  try {
+    const [d, entregas] = await Promise.all([
+      llamarWorker({ accion: "trajesRecepcionDatos", clave: claveRecepcion }),
+      llamarWorker({ accion: "entregasTrajesDatos", clave: claveRecepcion }).catch(() => null),
+    ]);
+    // Lo que se esté escribiendo en la nota no se pierde.
+    const nota = document.querySelector("#listaTrajes .traje-nota-texto");
+    const textoNota = nota ? nota.value : null;
+    const scroll = window.scrollY;
+    aplicarTrajesRecepcion(d);
+    if (entregas) entregasDatos = entregas;
+    versionTrajes = d.versionTrajes;
+    mostrarAvisoTrajes(false);
+    renderTrajePortal();
+    renderSelectGruposTrajes();
+    renderTrajesShow();
+    renderModoEntrega();
+    renderSelectBaileEntregas();
+    renderEntregas();
+    const notaNueva = document.querySelector("#listaTrajes .traje-nota-texto");
+    if (notaNueva && textoNota !== null) notaNueva.value = textoNota;
+    window.scrollTo(0, scroll);
+  } catch (e) {
+    // Sin señal o error: se reintenta en la siguiente vuelta.
+    console.warn("Trajes en tiempo real: no se pudo actualizar ->", e.message);
+  } finally {
+    actualizandoTrajes = false;
+  }
+}
+
+async function revisarTrajesEnVivo() {
+  if (document.visibilityState !== "visible" || !enPestanaDeTrajes() || !showDatos || revisandoVersionTrajes) return;
+  if (trajesPendientes && !trajesEnEdicion()) return actualizarTrajesEnVivo();
+  revisandoVersionTrajes = true;
+  try {
+    const resp = await fetch(`${WORKER_URL}/trajes-version`, { cache: "no-store" });
+    const { v } = await resp.json();
+    if (typeof v !== "number" || v === versionTrajes) return;
+    if (versionTrajes === null) {
+      versionTrajes = v;
+      return;
+    }
+    if (trajesEnEdicion()) return mostrarAvisoTrajes(true);
+    // Un momento al azar: varias pestañas abiertas no le piden todo a
+    // Airtable en el mismo segundo.
+    await new Promise((listo) => setTimeout(listo, Math.random() * 3000));
+    if (trajesEnEdicion()) return mostrarAvisoTrajes(true);
+    await actualizarTrajesEnVivo();
+  } catch (e) {
+    // Sin señal: se vuelve a intentar en 10 s.
+  } finally {
+    revisandoVersionTrajes = false;
+  }
+}
+
+setInterval(revisarTrajesEnVivo, SEGUNDOS_REVISAR_TRAJES * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") revisarTrajesEnVivo();
+});
 
 // ---------- Recibir trajes de la modista ----------
 // Marca "🧵 Recibido" en varios trajes de un baile con un solo toque
@@ -6274,6 +6440,7 @@ async function marcarRecibidos() {
   renderListaRecibir();
   try {
     const r = await llamarWorker({ accion: "showMarcarRecibidosModista", clave: claveRecepcion, asignacionIds: ids });
+    adoptarVersionTrajes(r.versionTrajes);
     const fechas = r.fechas || {};
     showDatos.bailes.forEach((b) =>
       b.alumnas.forEach((a) => {
