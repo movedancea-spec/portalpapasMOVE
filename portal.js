@@ -4426,7 +4426,9 @@ async function actualizarTrajeShow() {
 function abrirEstadoTrajes() {
   const cont = el("listaEstadoTrajes");
   cont.innerHTML = "";
-  trajesShowAlumna.forEach((t) => cont.appendChild(tarjetaTrajeShow(t)));
+  fotosTrajeUrls.forEach((u) => URL.revokeObjectURL(u));
+  fotosTrajeUrls = [];
+  trajesShowAlumna.forEach((t, i) => cont.appendChild(tarjetaTrajeShow(t, i)));
   mostrarPantalla("pantallaEstadoTrajes");
   window.scrollTo({ top: 0 });
 }
@@ -4766,7 +4768,84 @@ el("btnFotoShow")?.addEventListener("click", abrirFotoShow);
 el("btnAtrasFotoShow")?.addEventListener("click", () => mostrarPantalla("pantallaPerfil"));
 el("btnAtrasEstadoTrajes").addEventListener("click", () => mostrarPantalla("pantallaPerfil"));
 
-function tarjetaTrajeShow(traje) {
+// ---------- Fotos del traje y de la entrega (2026-11-16) ----------
+// Las sube Recepción (del traje) o el biométrico al entregar (de la entrega).
+// Solo salen aquí, con la clave de la familia: se piden por posición
+// (traje N, foto M), nunca por un link público. Tocar una la amplía.
+let fotosTrajeUrls = [];
+
+async function pedirFotoTraje(traje, tipo, foto) {
+  const resp = await fetch(WORKER_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accion: "fotoTrajeFamilia", alumnaId: alumnaSeleccionada.id, ...credencialesAlumna(), traje, tipo, foto }),
+  });
+  if (!resp.ok) throw new Error("No se pudo cargar la foto.");
+  const url = URL.createObjectURL(await resp.blob());
+  fotosTrajeUrls.push(url);
+  return url;
+}
+
+function visorFotoTraje() {
+  let visor = el("visorFotoTraje");
+  if (visor) return visor;
+  visor = document.createElement("div");
+  visor.id = "visorFotoTraje";
+  visor.className = "visor-foto-traje";
+  visor.hidden = true;
+  visor.setAttribute("role", "dialog");
+  visor.setAttribute("aria-label", "Foto ampliada");
+  const cerrar = document.createElement("button");
+  cerrar.type = "button";
+  cerrar.className = "visor-foto-traje-cerrar";
+  cerrar.setAttribute("aria-label", "Cerrar");
+  cerrar.textContent = "✕";
+  const img = document.createElement("img");
+  visor.append(cerrar, img);
+  const ocultar = () => (visor.hidden = true);
+  cerrar.addEventListener("click", ocultar);
+  visor.addEventListener("click", (e) => e.target === visor && ocultar());
+  document.addEventListener("keydown", (e) => e.key === "Escape" && ocultar());
+  document.body.appendChild(visor);
+  return visor;
+}
+
+function galeriaFotosTraje(titulo, cantidad, indiceTraje, tipo, baile) {
+  const caja = document.createElement("div");
+  caja.className = "traje-fotos";
+  const t = document.createElement("p");
+  t.className = "traje-fotos-titulo";
+  t.textContent = titulo;
+  const rejilla = document.createElement("div");
+  rejilla.className = "traje-fotos-rejilla";
+  for (let i = 0; i < cantidad; i++) {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "traje-foto";
+    const alt = `${titulo.replace(/^\S+\s/, "")} de ${baile}, foto ${i + 1}`;
+    boton.setAttribute("aria-label", "Ampliar: " + alt);
+    const img = document.createElement("img");
+    img.alt = alt;
+    img.loading = "lazy";
+    boton.appendChild(img);
+    pedirFotoTraje(indiceTraje, tipo, i)
+      .then((url) => {
+        img.src = url;
+        boton.addEventListener("click", () => {
+          const visor = visorFotoTraje();
+          visor.querySelector("img").src = url;
+          visor.querySelector("img").alt = alt;
+          visor.hidden = false;
+        });
+      })
+      .catch(() => boton.classList.add("traje-foto-error"));
+    rejilla.appendChild(boton);
+  }
+  caja.append(t, rejilla);
+  return caja;
+}
+
+function tarjetaTrajeShow(traje, indice) {
   const etapas = traje.etapas || {};
   const visibles = ETAPAS_TRAJE_PORTAL.filter((et) => !et.soloSiMarcado || etapas[et.id]);
   let ultimaMarcada = -1;
@@ -4820,6 +4899,14 @@ function tarjetaTrajeShow(traje) {
     linea.appendChild(paso);
   });
   tarjeta.appendChild(linea);
+  if (etapas.entregado) {
+    const listo = document.createElement("p");
+    listo.className = "traje-entregado";
+    listo.textContent = `✅ Entregado · ${fechaHoraTraje(etapas.entregado)}`;
+    tarjeta.appendChild(listo);
+  }
+  if (traje.fotosEntrega) tarjeta.appendChild(galeriaFotosTraje("📸 Fotos de la entrega", traje.fotosEntrega, indice, "entrega", traje.baile));
+  if (traje.fotosTraje) tarjeta.appendChild(galeriaFotosTraje("👗 Fotos del traje", traje.fotosTraje, indice, "traje", traje.baile));
   return tarjeta;
 }
 

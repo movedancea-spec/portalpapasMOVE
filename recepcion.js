@@ -4890,7 +4890,7 @@ function cambiarPestanaShow(nombre) {
   });
   // "?.": hasta 10 min tras publicar, un recepcion.html viejo en caché puede
   // cargar este archivo nuevo (GitHub Pages ignora el ?v=).
-  ["Catalogo", "Asignar", "Fotos", "Resumen", "Trajes", "Recibir", "Pagos", "Modista"].forEach((n) => {
+  ["Catalogo", "Asignar", "Fotos", "Resumen", "Trajes", "Entregas", "Recibir", "Pagos", "Modista"].forEach((n) => {
     const vista = el("vistaShow" + n);
     if (vista) vista.hidden = n !== nombre;
   });
@@ -4898,6 +4898,7 @@ function cambiarPestanaShow(nombre) {
   if ((nombre === "Asignar" || nombre === "Fotos") && el("vistaShowFotos")) cargarFotosShow();
   if (nombre === "Pagos") cargarPagosModista();
   if (nombre === "Modista") cargarLinkModista();
+  if (nombre === "Entregas" && el("vistaShowEntregas")) cargarEntregasTrajes();
 }
 
 async function recargarDatosShow() {
@@ -4918,6 +4919,8 @@ async function recargarDatosShow() {
   renderRecibirTrajes();
   renderChecklistBailesPago();
   if (showAlumnaElegida) renderAlumnaShow();
+  // Las entregas y fotos de trajes van aparte: si fallan, lo demás funciona.
+  cargarEntregasTrajes();
 }
 
 // ---------- a) Catálogo ----------
@@ -5788,6 +5791,7 @@ function renderTrajesShow() {
           );
         });
         traje.appendChild(etapas);
+        traje.appendChild(seccionFotosTraje(baile, a, asignacion));
         tarjeta.appendChild(traje);
       });
     cont.appendChild(tarjeta);
@@ -5795,9 +5799,16 @@ function renderTrajesShow() {
 }
 
 async function marcarEtapaTraje(datos, marcar, descripcion, boton) {
-  if (!marcar && !window.confirm(`¿Desmarcar ${descripcion}? Se borra su fecha y hora.`)) return;
+  // Desmarcar "Entregado" también deshace la entrega del biométrico.
+  const pregunta =
+    datos.etapa === "entregado"
+      ? `¿Deshacer la entrega (${descripcion})? Se borra su fecha y hora. Si se entregó con el biométrico, el traje sale de esa entrega y, si la entrega queda sin trajes, se borran sus fotos.`
+      : `¿Desmarcar ${descripcion}? Se borra su fecha y hora.`;
+  if (!marcar && !window.confirm(pregunta)) return;
   boton.disabled = true;
-  boton.querySelector(".traje-etapa-fecha").textContent = "Guardando...";
+  // El de "↩️ Deshacer entrega" (📦 Entregas) no es un botón de etapa.
+  const textoBoton = boton.querySelector(".traje-etapa-fecha") || boton;
+  textoBoton.textContent = "Guardando...";
   try {
     const r = await llamarWorker({ accion: "showMarcarEtapaTraje", clave: claveRecepcion, marcar, ...datos });
     // Se actualiza en memoria (sin recargar todo Alumnas Show).
@@ -5808,11 +5819,355 @@ async function marcarEtapaTraje(datos, marcar, descripcion, boton) {
       })
     );
     mensajeShow("mensajeShow", "");
+    if (r.etapa === "entregado") await cargarEntregasTrajes();
   } catch (e) {
     mensajeShow("mensajeShow", e.message, "error");
   }
   renderTrajesShow();
   renderRecibirTrajes();
+  renderEntregas();
+}
+
+// ---------- Entregas de trajes (biométrico en modo entrega) ----------
+// El interruptor solo PERMITE el "modo entrega" (decisión de Ana,
+// 2026-11-16): con él encendido, el biométrico muestra "👗 Modo entrega de
+// trajes" y solo el celular donde se escribe la clave de Recepción deja de
+// marcar asistencia para entregar trajes con foto (12 h, o hasta "Volver a
+// asistencia"). Los demás siguen marcando asistencia. Al apagarlo, ese
+// celular vuelve solo a asistencia. Las entregas y las fotos (de la entrega y del
+// traje) viven en el Worker (entregasTrajesDatos); los trajes y su estado
+// son los mismos de showDatos. Las fotos nunca tienen link público: se
+// piden con la clave (fotoTrajeRecepcion) y se guardan aquí en memoria.
+// Todo se borra el 1 de enero, sin respaldo.
+
+let entregasDatos = null; // { modoEntrega, entregas, fotosTraje }
+let filtroEntregas = "pendientes";
+let guardandoModoEntrega = false;
+const urlsFotosTraje = new Map(); // archivo → objectURL
+const entregasAbiertas = new Set(); // asignacionId con las fotos a la vista
+const fotosTrajeAbiertas = new Set(); // asignacionId con "📷 Fotos del traje" abierto
+const MAX_FOTOS_TRAJE = 12;
+
+async function cargarEntregasTrajes() {
+  try {
+    entregasDatos = await llamarWorker({ accion: "entregasTrajesDatos", clave: claveRecepcion });
+  } catch (e) {
+    entregasDatos = null;
+    mensajeShow("mensajeShow", "No se pudieron cargar las entregas: " + e.message, "error");
+  }
+  renderModoEntrega();
+  if (!showDatos) return;
+  renderSelectBaileEntregas();
+  renderEntregas();
+  renderTrajesShow();
+}
+
+function renderModoEntrega() {
+  if (!el("cajaModoEntrega")) return;
+  const activo = !!entregasDatos && entregasDatos.modoEntrega === true;
+  el("cajaModoEntrega").className = "ficha-show " + (activo ? "activa" : "apagada");
+  el("btnModoEntregaSi").classList.toggle("elegido", activo);
+  el("btnModoEntregaNo").classList.toggle("elegido", !activo);
+  el("btnModoEntregaSi").disabled = guardandoModoEntrega || !entregasDatos;
+  el("btnModoEntregaNo").disabled = guardandoModoEntrega || !entregasDatos;
+  el("pistaModoEntrega").textContent = !entregasDatos
+    ? "No se pudo leer el estado."
+    : activo
+      ? "Permitido: en el celular de recepción toca “👗 Modo entrega de trajes” en el biométrico y escribe la clave de Recepción. Solo ESE celular deja de marcar asistencia (12 horas o hasta “Volver a asistencia”); los demás siguen marcando asistencia normal."
+      : "Apagado: ningún biométrico puede entrar al modo entrega (si alguno estaba en el modo, vuelve solo a asistencia). Se apaga solo el 1 de enero.";
+}
+
+async function guardarModoEntrega(activo) {
+  if (!entregasDatos || entregasDatos.modoEntrega === activo || guardandoModoEntrega) return;
+  const pregunta = activo
+    ? "¿Permitir el modo entrega de trajes? Aparecerá el botón “👗 Modo entrega de trajes” en el biométrico; solo el celular donde escriban la clave de Recepción dejará de marcar asistencia."
+    : "¿Apagar el modo entrega? Si algún celular estaba entregando trajes, vuelve solo a asistencia (tarda hasta 30 segundos).";
+  if (!window.confirm(pregunta)) return;
+  guardandoModoEntrega = true;
+  renderModoEntrega();
+  try {
+    const r = await llamarWorker({ accion: "entregaTrajesModoGuardar", clave: claveRecepcion, activo });
+    entregasDatos.modoEntrega = r.activo === true;
+    mensajeShow(
+      "mensajeShow",
+      r.activo
+        ? "✅ Modo entrega permitido. En menos de 30 segundos aparece el botón “👗 Modo entrega de trajes” en el biométrico."
+        : "✅ Modo entrega apagado. Ningún biométrico puede usarlo.",
+      "ok"
+    );
+  } catch (e) {
+    mensajeShow("mensajeShow", e.message, "error");
+  }
+  guardandoModoEntrega = false;
+  renderModoEntrega();
+}
+
+el("btnModoEntregaSi")?.addEventListener("click", () => guardarModoEntrega(true));
+el("btnModoEntregaNo")?.addEventListener("click", () => guardarModoEntrega(false));
+
+document.querySelectorAll("[data-entregas-filtro]").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    filtroEntregas = chip.dataset.entregasFiltro;
+    document.querySelectorAll("[data-entregas-filtro]").forEach((c) => c.classList.toggle("activo", c === chip));
+    renderEntregas();
+  });
+});
+el("selectEntregasBaile")?.addEventListener("change", () => renderEntregas());
+
+function nombreBaileEntregas(baile) {
+  return `${baile.nombre} · ${baile.grupoNombre}`;
+}
+
+function renderSelectBaileEntregas() {
+  const select = el("selectEntregasBaile");
+  if (!select) return;
+  const elegido = select.value;
+  select.innerHTML = "";
+  select.appendChild(new Option("Todos los bailes", ""));
+  bailesActivosTrajes()
+    .filter((b) => b.alumnas.length)
+    .sort((x, y) => nombreBaileEntregas(x).localeCompare(nombreBaileEntregas(y), "es", { sensitivity: "base", numeric: true }))
+    .forEach((b) => select.appendChild(new Option(nombreBaileEntregas(b), b.id)));
+  if ([...select.options].some((o) => o.value === elegido)) select.value = elegido;
+}
+
+// La entrega más reciente que incluye ese traje (la lista viene de la más nueva a la más vieja).
+function entregaDeTraje(asignacionId) {
+  return ((entregasDatos && entregasDatos.entregas) || []).find((e) => e.asignacionIds.includes(asignacionId)) || null;
+}
+
+function fotosDelTraje(asignacionId) {
+  return ((entregasDatos && entregasDatos.fotosTraje) || {})[asignacionId] || [];
+}
+
+async function urlFotoTraje(archivo) {
+  if (urlsFotosTraje.has(archivo)) return urlsFotosTraje.get(archivo);
+  const resp = await fetch(WORKER_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accion: "fotoTrajeRecepcion", clave: claveRecepcion, archivo }),
+  });
+  if (!resp.ok) throw new Error("No se pudo cargar la foto.");
+  const url = URL.createObjectURL(await resp.blob());
+  urlsFotosTraje.set(archivo, url);
+  return url;
+}
+
+// Miniatura que se carga sola; tocarla la abre en grande.
+function miniaturaFotoTraje(archivo, alt, alBorrar) {
+  const caja = crearEl("div", "foto-traje-mini");
+  const boton = crearEl("button", "foto-traje-mini-ver");
+  boton.type = "button";
+  boton.setAttribute("aria-label", "Ver en grande: " + alt);
+  const img = document.createElement("img");
+  img.alt = alt;
+  boton.appendChild(img);
+  caja.appendChild(boton);
+  urlFotoTraje(archivo)
+    .then((url) => (img.src = url))
+    .catch(() => caja.classList.add("foto-traje-mini-error"));
+  boton.addEventListener("click", async () => {
+    try {
+      abrirVisorTraje(await urlFotoTraje(archivo), alt);
+    } catch (e) {
+      mensajeShow("mensajeShow", e.message, "error");
+    }
+  });
+  if (alBorrar) {
+    const borrar = crearEl("button", "foto-traje-mini-borrar", "🗑");
+    borrar.type = "button";
+    borrar.setAttribute("aria-label", "Borrar foto");
+    borrar.addEventListener("click", alBorrar);
+    caja.appendChild(borrar);
+  }
+  return caja;
+}
+
+function abrirVisorTraje(url, alt) {
+  el("imgVisorTraje").src = url;
+  el("imgVisorTraje").alt = alt;
+  el("visorFotoTraje").hidden = false;
+}
+el("btnCerrarVisorTraje")?.addEventListener("click", () => (el("visorFotoTraje").hidden = true));
+el("visorFotoTraje")?.addEventListener("click", (e) => {
+  if (e.target === el("visorFotoTraje")) el("visorFotoTraje").hidden = true;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && el("visorFotoTraje") && !el("visorFotoTraje").hidden) el("visorFotoTraje").hidden = true;
+});
+
+function renderEntregas() {
+  const cont = el("listaEntregas");
+  if (!cont) return;
+  cont.innerHTML = "";
+  if (!showDatos) return;
+  const baileId = el("selectEntregasBaile").value;
+  const bailes = bailesActivosTrajes()
+    .filter((b) => b.alumnas.length && (!baileId || b.id === baileId))
+    .sort((x, y) => nombreBaileEntregas(x).localeCompare(nombreBaileEntregas(y), "es", { sensitivity: "base", numeric: true }));
+  const todos = bailes.flatMap((b) => b.alumnas);
+  const entregados = todos.filter((a) => a.etapas && a.etapas.entregado).length;
+  el("resumenEntregas").textContent = todos.length
+    ? `${todos.length} trajes · ✅ ${entregados} entregados · ⏳ ${todos.length - entregados} pendientes`
+    : "";
+  let hubo = false;
+  bailes.forEach((baile) => {
+    const filas = baile.alumnas.filter((a) => (filtroEntregas === "entregados") === !!(a.etapas && a.etapas.entregado));
+    if (!filas.length) return;
+    hubo = true;
+    const grupo = crearEl("section", "show-tarjeta entregas-baile");
+    const hechos = baile.alumnas.filter((a) => a.etapas && a.etapas.entregado).length;
+    grupo.appendChild(crearEl("p", "show-tarjeta-nombre", `👗 ${nombreBaileEntregas(baile)}`));
+    grupo.appendChild(crearEl("p", "pista-campo", `${hechos} de ${baile.alumnas.length} entregados`));
+    filas
+      .slice()
+      .sort((x, y) => x.nombre.localeCompare(y.nombre, "es", { sensitivity: "base" }))
+      .forEach((a) => grupo.appendChild(filtroEntregas === "entregados" ? filaEntregado(baile, a) : filaPendiente(a)));
+    cont.appendChild(grupo);
+  });
+  if (!hubo) {
+    cont.appendChild(
+      crearEl("p", "lista-vacia", filtroEntregas === "entregados" ? "Todavía no hay trajes entregados aquí." : "🎉 No hay trajes pendientes de entregar aquí.")
+    );
+  }
+}
+
+function filaPendiente(a) {
+  const fila = crearEl("div", "entregas-fila");
+  const nombre = crearEl("span", "entregas-nombre", a.nombre);
+  const estado = etiquetaEstadoAlumna(a.estado);
+  if (estado) nombre.append(" ", estado);
+  fila.appendChild(nombre);
+  const listo = a.etapas && a.etapas.listo;
+  fila.appendChild(crearEl("span", "entregas-etiqueta " + (listo ? "entregas-ok" : "entregas-alerta"), listo ? "📦 Listo para entrega" : "⚠️ No está Listo"));
+  return fila;
+}
+
+function filaEntregado(baile, a) {
+  const fila = crearEl("div", "entregas-fila entregas-fila-hecha");
+  const arriba = crearEl("div", "entregas-fila-arriba");
+  const nombre = crearEl("span", "entregas-nombre", a.nombre);
+  const estado = etiquetaEstadoAlumna(a.estado);
+  if (estado) nombre.append(" ", estado);
+  arriba.appendChild(nombre);
+  const entrega = entregaDeTraje(a.asignacionId);
+  const origen = entrega ? `con el ${entrega.desde.toLowerCase() || "biométrico"}` : "marcado en Recepción (sin fotos)";
+  arriba.appendChild(crearEl("span", "entregas-etiqueta entregas-ok", `✅ ${fechaHoraTraje(a.etapas.entregado)} · ${origen}`));
+  fila.appendChild(arriba);
+
+  const acciones = crearEl("div", "show-acciones");
+  const fotos = entrega ? entrega.fotos : [];
+  if (fotos.length) {
+    const abierta = entregasAbiertas.has(a.asignacionId);
+    const ver = crearEl("button", "btn-secundario btn-chico", abierta ? "Ocultar fotos" : `📸 Ver fotos (${fotos.length})`);
+    ver.type = "button";
+    ver.addEventListener("click", () => {
+      abierta ? entregasAbiertas.delete(a.asignacionId) : entregasAbiertas.add(a.asignacionId);
+      renderEntregas();
+    });
+    acciones.appendChild(ver);
+  }
+  const deshacer = crearEl("button", "btn-secundario btn-chico show-btn-peligro", "↩️ Deshacer entrega");
+  deshacer.type = "button";
+  deshacer.addEventListener("click", () =>
+    marcarEtapaTraje(
+      { etapa: "entregado", asignacionId: a.asignacionId },
+      false,
+      `“Entregado” del traje ${baile.nombre} de ${a.nombre}`,
+      deshacer
+    )
+  );
+  acciones.appendChild(deshacer);
+  fila.appendChild(acciones);
+  if (fotos.length && entregasAbiertas.has(a.asignacionId)) {
+    const galeria = crearEl("div", "fotos-traje-galeria");
+    fotos.forEach((archivo, i) => galeria.appendChild(miniaturaFotoTraje(archivo, `Entrega de ${a.nombre}, foto ${i + 1}`)));
+    fila.appendChild(galeria);
+  }
+  return fila;
+}
+
+// "📷 Fotos del traje" dentro de cada traje de Estado trajes: Recepción las
+// sube en cualquier momento (celular o computadora). Las ve la familia en el
+// portal (con "Mostrar estado del traje" encendido); la modista no.
+function seccionFotosTraje(baile, alumna, asignacion) {
+  const caja = crearEl("div", "fotos-traje");
+  const fotos = fotosDelTraje(asignacion.asignacionId);
+  const abierta = fotosTrajeAbiertas.has(asignacion.asignacionId);
+  const boton = crearEl("button", "btn-secundario btn-chico", (abierta ? "▾ " : "▸ ") + `📷 Fotos del traje (${fotos.length})`);
+  boton.type = "button";
+  boton.disabled = !entregasDatos;
+  boton.addEventListener("click", () => {
+    abierta ? fotosTrajeAbiertas.delete(asignacion.asignacionId) : fotosTrajeAbiertas.add(asignacion.asignacionId);
+    renderTrajesShow();
+  });
+  caja.appendChild(boton);
+  if (!abierta) return caja;
+
+  const galeria = crearEl("div", "fotos-traje-galeria");
+  fotos.forEach((f, i) =>
+    galeria.appendChild(
+      miniaturaFotoTraje(f.archivo, `Traje ${baile.nombre} de ${alumna.nombre}, foto ${i + 1}`, () => borrarFotoTraje(asignacion.asignacionId, f, baile, alumna))
+    )
+  );
+  if (fotos.length) caja.appendChild(galeria);
+
+  if (fotos.length < MAX_FOTOS_TRAJE) {
+    const id = "subirFotoTraje-" + asignacion.asignacionId;
+    const etiqueta = crearEl("label", "btn-secundario btn-chico fotos-traje-subir", "＋ Subir fotos");
+    etiqueta.htmlFor = id;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.multiple = true;
+    input.id = id;
+    input.hidden = true;
+    input.addEventListener("change", () => subirFotosTraje(asignacion.asignacionId, [...input.files], etiqueta));
+    caja.append(etiqueta, input);
+  } else {
+    caja.appendChild(crearEl("p", "pista-campo", `Máximo ${MAX_FOTOS_TRAJE} fotos por traje.`));
+  }
+  caja.appendChild(crearEl("p", "pista-campo", "Las ve la familia en el portal (si “Mostrar estado del traje” está encendido). La modista no."));
+  return caja;
+}
+
+async function subirFotosTraje(asignacionId, archivos, etiqueta) {
+  if (!archivos.length) return;
+  etiqueta.classList.add("deshabilitado");
+  let subidas = 0;
+  try {
+    for (const archivo of archivos) {
+      if (fotosDelTraje(asignacionId).length >= MAX_FOTOS_TRAJE) break;
+      etiqueta.textContent = `Subiendo ${subidas + 1} de ${archivos.length}...`;
+      const blob = await comprimirFoto(archivo, 1600, 0.82);
+      const resp = await fetch(`${WORKER_URL}/subirFotoTraje?asignacionId=${encodeURIComponent(asignacionId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "image/jpeg", "X-Clave-Recepcion": claveRecepcion },
+        body: blob,
+      });
+      const r = await resp.json().catch(() => ({}));
+      if (!resp.ok || !r.success) throw new Error(r.error || "No se pudo subir la foto.");
+      urlsFotosTraje.set(r.foto.archivo, URL.createObjectURL(blob));
+      (entregasDatos.fotosTraje[asignacionId] = entregasDatos.fotosTraje[asignacionId] || []).push(r.foto);
+      subidas++;
+    }
+    mensajeShow("mensajeShow", subidas === 1 ? "✅ Foto del traje guardada." : `✅ ${subidas} fotos del traje guardadas.`, "ok");
+  } catch (e) {
+    mensajeShow("mensajeShow", (subidas ? `Se guardaron ${subidas}. ` : "") + e.message, "error");
+  }
+  renderTrajesShow();
+}
+
+async function borrarFotoTraje(asignacionId, foto, baile, alumna) {
+  if (!window.confirm(`¿Borrar esta foto del traje ${baile.nombre} de ${alumna.nombre}? La familia ya no la verá.`)) return;
+  try {
+    await llamarWorker({ accion: "fotoTrajeEliminar", clave: claveRecepcion, fotoId: foto.id });
+    entregasDatos.fotosTraje[asignacionId] = fotosDelTraje(asignacionId).filter((f) => f.id !== foto.id);
+    mensajeShow("mensajeShow", "✅ Foto borrada.", "ok");
+  } catch (e) {
+    mensajeShow("mensajeShow", e.message, "error");
+  }
+  renderTrajesShow();
 }
 
 // ---------- Recibir trajes de la modista ----------

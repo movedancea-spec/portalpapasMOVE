@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="recepcion.css?v=descargas-fotos-v1" />
+<link rel="stylesheet" href="recepcion.css?v=entrega-trajes-v1" />
 </head>
 <body>
 
@@ -897,6 +897,7 @@
       <button class="chip" type="button" data-show-pestana="Fotos">📸 Fotos</button>
       <button class="chip" type="button" data-show-pestana="Resumen">📊 Resumen</button>
       <button class="chip" type="button" data-show-pestana="Trajes">👗 Estado trajes</button>
+      <button class="chip" type="button" data-show-pestana="Entregas">📦 Entregas</button>
       <button class="chip" type="button" data-show-pestana="Recibir">🧵 Recibir trajes</button>
       <button class="chip" type="button" data-show-pestana="Pagos">💸 Pagos modista</button>
       <button class="chip" type="button" data-show-pestana="Modista">🧵 Link modista</button>
@@ -1038,6 +1039,32 @@
       </p>
       <p class="traje-resumen" id="resumenTrajes"></p>
       <div id="listaTrajes" class="show-lista"><p class="lista-vacia">Cargando...</p></div>
+    </div>
+
+    <!-- Entregas de trajes con el biométrico (modo entrega) -->
+    <div id="vistaShowEntregas" hidden>
+      <div id="cajaModoEntrega" class="ficha-show apagada">
+        <p class="ficha-show-titulo">Permitir el modo entrega de trajes en el biométrico</p>
+        <div class="ficha-interruptor">
+          <button class="ficha-interruptor-btn" id="btnModoEntregaSi" type="button">Permitir</button>
+          <button class="ficha-interruptor-btn" id="btnModoEntregaNo" type="button">Apagar</button>
+        </div>
+        <p class="pista-campo" id="pistaModoEntrega">Cargando...</p>
+      </div>
+      <div class="chips-contenedor entregas-filtros">
+        <button class="chip activo" type="button" data-entregas-filtro="pendientes">⏳ Pendientes de entregar</button>
+        <button class="chip" type="button" data-entregas-filtro="entregados">✅ Entregados</button>
+      </div>
+      <p class="etiqueta-campo">Baile</p>
+      <select id="selectEntregasBaile" class="input-select"></select>
+      <p class="traje-resumen" id="resumenEntregas"></p>
+      <div id="listaEntregas" class="show-lista"><p class="lista-vacia">Cargando...</p></div>
+    </div>
+
+    <!-- Foto de un traje en grande (entregas y fotos del traje) -->
+    <div id="visorFotoTraje" class="visor-foto-traje" hidden role="dialog" aria-label="Foto del traje">
+      <button id="btnCerrarVisorTraje" class="visor-foto-traje-cerrar" type="button" aria-label="Cerrar">✕</button>
+      <img id="imgVisorTraje" alt="Foto del traje" />
     </div>
 
     <!-- Recibir trajes de la modista (etapa INTERNA: el portal nunca la ve) -->
@@ -1620,7 +1647,7 @@
 
 </div>
 
-<script src="recepcion.js?v=descargas-fotos-v1"></script>
+<script src="recepcion.js?v=entrega-trajes-v2"></script>
 <!-- Código QR de los links de las fichas, dibujado aquí mismo (sin
      mandar el link a un servicio de afuera). -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>

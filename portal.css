@@ -1727,3 +1727,34 @@ body.marco-show-abierto{ overflow:hidden; }
 .marco-show-ayuda{ font-size:12px; opacity:.8; text-align:center; margin:0 0 8px; }
 .marco-show-acciones{ position:sticky; bottom:-16px; display:flex; flex-direction:column; gap:8px; margin:0 -16px -16px; padding:10px 16px 16px; background:linear-gradient(180deg,rgba(23,26,66,.85),#171a42 30%); border-radius:0 0 20px 20px; }
 .marco-show-acciones .btn-grande{ margin:0; }
+
+/* Traje entregado con sus fotos (de la entrega y del traje). Solo se piden
+   con la clave de la familia; tocar una la amplía. */
+.traje-entregado{
+margin:12px 0 0;
+padding:8px 12px;
+border-radius:12px;
+background:#e9f8ef;
+color:#1f7a4d;
+font-weight:800;
+font-size:15px;
+}
+.traje-fotos{ margin-top:14px; }
+.traje-fotos-titulo{ margin:0 0 6px; font-size:13px; font-weight:800; color:#555; }
+.traje-fotos-rejilla{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.traje-foto{
+aspect-ratio:1; padding:0; border:0; border-radius:12px; overflow:hidden;
+background:#f4e6ee; cursor:zoom-in; position:relative;
+}
+.traje-foto img{ width:100%; height:100%; object-fit:cover; display:block; }
+.traje-foto-error::after{ content:"⚠️"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+.visor-foto-traje{
+position:fixed; inset:0; z-index:1000; background:rgba(20,10,16,.92);
+display:flex; align-items:center; justify-content:center; padding:16px;
+}
+.visor-foto-traje[hidden]{ display:none; }
+.visor-foto-traje img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:10px; }
+.visor-foto-traje-cerrar{
+position:absolute; top:max(12px, env(safe-area-inset-top)); right:12px; width:46px; height:46px; border-radius:50%;
+border:0; background:#fff; color:#333; font-size:20px; font-weight:700; cursor:pointer;
+}
