@@ -1475,7 +1475,16 @@ const URL_ESTADO = URL_REPARTO.replace('/show-reparto', '/show-estado');
 const URL_DISPOSITIVO = URL_REPARTO.replace('/show-reparto', '/show-dispositivo');
 const URL_INTERACCION = URL_REPARTO.replace('/show-reparto', '/show-interaccion');
 const ESPERA_ESTADO_MS = 6000;
+// Un voto o reacción que no responde en este tiempo se suelta y se reintenta:
+// con mala señal un envío colgado frenaba todos los siguientes del celular.
+const ESPERA_TOQUE_MS = 8000;
+const MS_REINTENTO_TOQUES = 4000;
+// Respaldo: si el refresco se detuvo (iPhone al volver de otra app, señal
+// que va y viene), cada 30 s se revisa y se vuelve a pedir el estado.
+const MS_REVISION_REFRESCO = 30000;
+const MS_ESTADO_VIEJO = 45000;
 let temporizadorEstado = null;
+let ultimoEstadoOk = Date.now();
 let marcas = { rondaVotos: 0, rondaReacciones: 0, votos: [], reacciones: {} };
 const colaToques = new Map();
 const recientes = new Map(); // reacción recién tocada → { base, esperado, hasta }
@@ -1694,6 +1703,7 @@ async function cargarEstado(){
     const r = await fetch(URL_ESTADO, { cache:'no-store', signal: control.signal });
     if(r.ok){
       const e = await r.json();
+      ultimoEstadoOk = Date.now();
       aplicarEstado(e);
       try{ localStorage.setItem('show_estado', JSON.stringify(e)); }catch(er){}
       mandarToques();
@@ -1705,19 +1715,38 @@ async function cargarEstado(){
     programarEstado();
   }
 }
-document.addEventListener('visibilitychange', () => { if(document.hidden) clearTimeout(temporizadorEstado); else cargarEstado(); });
+document.addEventListener('visibilitychange', () => { if(document.hidden) clearTimeout(temporizadorEstado); else revivirRefresco(); });
+// Al volver con «Atrás», al recuperar señal o al volver a la pantalla: pedir
+// el estado ya y mandar lo que quedó en cola, sin esperar al próximo turno.
+function revivirRefresco(){
+  if(document.hidden) return;
+  cargarEstado();
+  mandarToques();
+}
+window.addEventListener('pageshow', (e) => { if(e.persisted) revivirRefresco(); });
+window.addEventListener('online', revivirRefresco);
+window.addEventListener('focus', () => { if(Date.now() - ultimoEstadoOk > 5000) revivirRefresco(); });
+setInterval(() => {
+  if(!document.hidden && Date.now() - ultimoEstadoOk > MS_ESTADO_VIEJO) revivirRefresco();
+}, MS_REVISION_REFRESCO);
+function fetchConLimite(url, opciones, ms){
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(), ms);
+  return fetch(url, { ...opciones, signal: control.signal }).finally(() => clearTimeout(reloj));
+}
 
 async function miDispositivo(){
   let id = null;
   try{ id = localStorage.getItem('show_dispositivo'); }catch(e){}
   if(id) return id;
-  const r = await fetch(URL_DISPOSITIVO, { cache:'no-store' });
+  const r = await fetchConLimite(URL_DISPOSITIVO, { cache:'no-store' }, ESPERA_TOQUE_MS);
   if(!r.ok) throw new Error('sin dispositivo');
   id = (await r.json()).id;
   try{ localStorage.setItem('show_dispositivo', id); }catch(e){}
   return id;
 }
 let mandando = false;
+let reintentoToques = null;
 // Cada toque dice cómo debe quedar: reintentarlo no lo deshace.
 async function mandarToques(){
   if(mandando || !colaToques.size) return;
@@ -1725,16 +1754,19 @@ async function mandarToques(){
   try{
     const dispositivo = await miDispositivo();
     for(const [llave, t] of [...colaToques]){
-      const r = await fetch(URL_INTERACCION, { method:'POST', headers:{ 'Content-Type':'text/plain' }, body: JSON.stringify({ dispositivo, ...t }) });
+      const r = await fetchConLimite(URL_INTERACCION, { method:'POST', headers:{ 'Content-Type':'text/plain' }, body: JSON.stringify({ dispositivo, ...t }) }, ESPERA_TOQUE_MS);
       if(r.status === 401){ try{ localStorage.removeItem('show_dispositivo'); }catch(e){} break; }
       if(r.status === 429) break;
       if(colaToques.get(llave) === t) colaToques.delete(llave);
       if(r.status === 409){ avisar('Ya está cerrado 🙈'); cargarEstado(); }
     }
   }catch(e){
-    // Sin señal: sigue en la cola y sale con el próximo refresco.
+    // Sin señal o sin respuesta a tiempo: sigue en la cola y se reintenta
+    // (y también sale con el próximo refresco del estado).
   }finally{
     mandando = false;
+    clearTimeout(reintentoToques);
+    if(colaToques.size && !document.hidden) reintentoToques = setTimeout(mandarToques, MS_REINTENTO_TOQUES);
   }
 }
 function avisar(texto, lider = false){
