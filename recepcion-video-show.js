@@ -242,8 +242,9 @@ function tarjetaCompraVideo(c) {
   const familia = [c.familia, c.telefono].filter(Boolean).join(" · ");
   if (familia) t.appendChild(crearEl("span", "vs-tarjeta-linea", "👪 " + familia));
   t.appendChild(
-    crearEl("span", "vs-tarjeta-linea vs-tarjeta-fuerte", `${c.cantidad} USB × ${formatoQuetzales(c.precio)} = ${formatoQuetzales(c.monto)} · ${c.forma === "Paggo" ? "💳 Paggo" : "🏦 Transferencia"}`)
+    crearEl("span", "vs-tarjeta-linea vs-tarjeta-fuerte", `${c.cantidad} USB × ${formatoQuetzales(c.precio)} = ${formatoQuetzales(c.monto)} · ${{ Paggo: "💳 Paggo", Efectivo: "💵 Efectivo" }[c.forma] || "🏦 Transferencia"}`)
   );
+  if (c.vendidoEn === "Recepción") t.appendChild(crearEl("span", "vs-tarjeta-linea vs-vendida-academia", `🏫 Vendida en la academia${c.registradaPor ? ` por ${c.registradaPor}` : ""}`));
   if (c.fechaPago && c.estado === "Pagado") {
     t.appendChild(crearEl("span", "vs-tarjeta-linea", `Pagado: ${fechaVideo(c.fechaPago)}${c.revisadoPor ? ` · aprobó ${c.revisadoPor}` : ""}`));
   }
@@ -261,6 +262,15 @@ function tarjetaCompraVideo(c) {
   if (c.comprobante) t.appendChild(bloqueComprobanteVideo(c));
 
   const acciones = crearEl("div", "show-acciones");
+  if (c.forma === "Paggo" && c.estado === "Pendiente de pago" && c.linkPago) {
+    acciones.appendChild(botonVideo("🔳 Mostrar QR", "btn-grande btn-chico vs-btn-abrir", async () => abrirQrVideo(c)));
+    if (c.telefono) acciones.appendChild(botonVideo("📲 Mandar link por WhatsApp", "btn-grande btn-chico vs-btn-abrir", () => enviarLinkVideo(c)));
+  } else if (c.forma === "Paggo" && ["Pendiente de pago", "Pago fallido"].includes(c.estado)) {
+    acciones.appendChild(botonVideo("💳 Generar link de Paggo", "btn-grande btn-chico vs-btn-abrir", () => nuevoLinkVideo(c)));
+  }
+  if (c.forma === "Transferencia" && ["Pendiente de pago", "Rechazado", "Comprobante en revisión"].includes(c.estado)) {
+    acciones.appendChild(botonComprobanteRecepcion(c));
+  }
   if (c.estado === "Comprobante en revisión") {
     acciones.appendChild(botonVideo("✅ Aprobar pago", "btn-grande btn-siguiente btn-chico", () => revisarVideo(c, true)));
     acciones.appendChild(
@@ -426,4 +436,288 @@ async function entregarVideo(c, entregado) {
   } catch (e) {
     mensajeVideo(e.message, "error");
   }
+}
+
+// ==========================================
+// VENTA EN ACADEMIA (2026-11-26): para quien llega a comprarlo. Siempre a
+// nombre de una alumna; el precio lo calcula el Worker en ese momento
+// (preventa o normal). Efectivo queda pagado al guardar; tarjeta genera el
+// link de Paggo (QR en pantalla o WhatsApp a la familia); transferencia sube
+// el comprobante ahí mismo y queda pagada al aprobarlo en la lista.
+// ==========================================
+let ventaVideo = null; // { previa, forma, archivo }
+let ventaBusquedaTimer = null;
+let ventaBusquedaN = 0;
+
+function mensajeVenta(texto, tipo) {
+  mensajeShow("vsVentaMensaje", texto, tipo);
+}
+
+el("vsBtnNuevaVenta")?.addEventListener("click", () => {
+  const abierto = !el("vsVenta").hidden;
+  el("vsVenta").hidden = abierto;
+  if (!abierto) reiniciarVenta();
+});
+el("vsVentaCancelar")?.addEventListener("click", () => {
+  el("vsVenta").hidden = true;
+  ventaVideo = null;
+});
+el("vsVentaCambiarAlumna")?.addEventListener("click", reiniciarVenta);
+
+function reiniciarVenta() {
+  ventaVideo = null;
+  el("vsVentaPasoAlumna").hidden = false;
+  el("vsVentaPasoDatos").hidden = true;
+  el("vsVentaBuscar").value = "";
+  mensajeVenta("");
+  buscarAlumnasVenta("");
+  el("vsVentaBuscar").focus();
+}
+
+el("vsVentaBuscar")?.addEventListener("input", () => {
+  clearTimeout(ventaBusquedaTimer);
+  ventaBusquedaTimer = setTimeout(() => buscarAlumnasVenta(el("vsVentaBuscar").value), 300);
+});
+
+async function buscarAlumnasVenta(texto) {
+  const n = ++ventaBusquedaN;
+  const lista = el("vsVentaLista");
+  lista.innerHTML = "";
+  lista.appendChild(crearEl("p", "lista-vacia", "Buscando..."));
+  try {
+    const r = await llamarWorker({ accion: "videoShowBuscarAlumnas", clave: claveRecepcion, busqueda: texto.trim() });
+    if (n !== ventaBusquedaN) return; // llegó una búsqueda más nueva
+    lista.innerHTML = "";
+    if (!texto.trim()) lista.appendChild(crearEl("p", "pista-campo", "Alumnas del show. Escribe un nombre o código para buscar entre todas."));
+    if (!r.alumnas.length) lista.appendChild(crearEl("p", "lista-vacia", "No se encontró ninguna alumna."));
+    r.alumnas.forEach((a) => {
+      const b = crearEl("button", "vs-venta-alumna");
+      b.type = "button";
+      b.appendChild(crearEl("span", "vs-venta-alumna-nombre", a.nombre));
+      const extra = [a.codigo ? `Código ${a.codigo}` : "", a.estado, a.saleEnShow ? "" : "No sale en el show"].filter(Boolean).join(" · ");
+      if (extra) b.appendChild(crearEl("span", "vs-venta-alumna-extra" + (a.saleEnShow ? "" : " vs-no-show"), extra));
+      b.addEventListener("click", () => elegirAlumnaVenta(a));
+      lista.appendChild(b);
+    });
+    if (r.hayMas) lista.appendChild(crearEl("p", "pista-campo", "Hay más resultados: escribe más letras del nombre."));
+  } catch (e) {
+    if (n === ventaBusquedaN) {
+      lista.innerHTML = "";
+      mensajeVenta(e.message, "error");
+    }
+  }
+}
+
+async function elegirAlumnaVenta(a) {
+  mensajeVenta("Cargando...");
+  try {
+    const previa = await llamarWorker({ accion: "videoShowVentaPrevia", clave: claveRecepcion, alumnaId: a.id });
+    ventaVideo = { previa, forma: "", archivo: null };
+    mensajeVenta("");
+    pintarVenta();
+  } catch (e) {
+    mensajeVenta(e.message, "error");
+  }
+}
+
+function pintarVenta() {
+  const p = ventaVideo.previa;
+  el("vsVentaPasoAlumna").hidden = true;
+  el("vsVentaPasoDatos").hidden = false;
+  el("vsVentaNombre").textContent = p.alumna.nombre;
+  el("vsVentaFamilia").textContent = [p.alumna.familia, p.alumna.telefono].filter(Boolean).join(" · ") || "Sin responsable ni teléfono en la ficha";
+  el("vsVentaNoShow").hidden = p.saleEnShow;
+  el("vsVentaNoShowTexto").textContent = `⚠️ ${p.alumna.nombre} no está en el listado del show.`;
+  el("vsVentaConfirmarNoShow").checked = false;
+
+  const aviso = el("vsVentaAvisoFamilia");
+  aviso.innerHTML = "";
+  const compras = [...p.propias, ...p.familia];
+  aviso.hidden = !compras.length;
+  if (compras.length) {
+    aviso.appendChild(crearEl("p", "vs-tarjeta-fuerte", "⚠️ Esta familia ya tiene compras del Video Show:"));
+    compras.forEach((c) =>
+      aviso.appendChild(crearEl("p", "", `${c.alumna}: ${c.cantidad} USB · ${c.estado}${c.entregado ? " · entregado" : ""} (${c.compraId})`))
+    );
+    aviso.appendChild(crearEl("p", "", "Confirma con la familia que de verdad quieren otra antes de cobrar."));
+  }
+
+  el("vsVentaPrecio").textContent = p.preventa
+    ? `Precio de preventa: ${formatoQuetzales(p.precio)} c/u (hasta el ${fechaDiaVideo(p.preventa.hasta)}; después ${formatoQuetzales(p.preventa.precioNormal)})`
+    : `Precio: ${formatoQuetzales(p.precio)} c/u`;
+  const sel = el("vsVentaCantidad");
+  sel.innerHTML = "";
+  for (let i = 1; i <= p.maxCantidad; i++) {
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.textContent = String(i);
+    sel.appendChild(o);
+  }
+  el("vsVentaArchivo").value = "";
+  el("vsVentaArchivoTexto").textContent = "📎 Elegir comprobante (foto o PDF)";
+  el("vsVentaEntregado").checked = false;
+  elegirFormaVenta("");
+  pintarTotalVenta();
+}
+
+function pintarTotalVenta() {
+  if (!ventaVideo) return;
+  const n = Number(el("vsVentaCantidad").value) || 1;
+  el("vsVentaTotal").textContent = `Total: ${formatoQuetzales(Math.round(ventaVideo.previa.precio * 100) * n / 100)}`;
+}
+el("vsVentaCantidad")?.addEventListener("change", pintarTotalVenta);
+
+document.querySelectorAll("[data-vs-venta-forma]").forEach((chip) =>
+  chip.addEventListener("click", () => elegirFormaVenta(chip.dataset.vsVentaForma))
+);
+
+function elegirFormaVenta(forma) {
+  if (!ventaVideo) return;
+  ventaVideo.forma = forma;
+  document.querySelectorAll("[data-vs-venta-forma]").forEach((c) => c.classList.toggle("activo", c.dataset.vsVentaForma === forma));
+  el("vsVentaEntregadoCaja").hidden = forma !== "efectivo";
+  el("vsVentaArchivoCaja").hidden = forma !== "transferencia";
+  el("vsVentaPistaForma").textContent = {
+    efectivo: "Queda pagada al guardar y se anota sola en 💵 Ingresos diarios.",
+    paggo: "Se genera el link de Paggo: muéstralo como QR o mándalo por WhatsApp a la familia. Queda pagada sola cuando Paggo confirme.",
+    transferencia: "Sube el comprobante; la venta queda “Comprobante en revisión” y se paga al aprobarla en la lista.",
+  }[forma] || "";
+}
+
+el("vsVentaArchivo")?.addEventListener("change", () => {
+  const archivo = el("vsVentaArchivo").files && el("vsVentaArchivo").files[0];
+  if (!ventaVideo || !archivo) return;
+  const error = errorArchivoParaAirtable(archivo);
+  if (error) {
+    mensajeVenta(error, "error");
+    el("vsVentaArchivo").value = "";
+    return;
+  }
+  ventaVideo.archivo = archivo;
+  el("vsVentaArchivoTexto").textContent = `📎 ${archivo.name} (cambiar)`;
+  mensajeVenta("");
+});
+
+el("vsVentaGuardar")?.addEventListener("click", async () => {
+  if (!ventaVideo || videoShowOcupado) return;
+  const v = ventaVideo;
+  if (!v.forma) return mensajeVenta("Elige la forma de pago.", "error");
+  if (!v.previa.saleEnShow && !el("vsVentaConfirmarNoShow").checked) {
+    return mensajeVenta("Esta alumna no sale en el show: marca “Sí, vender igual” para continuar.", "error");
+  }
+  if (v.forma === "transferencia" && !v.archivo) return mensajeVenta("Sube el comprobante de la transferencia.", "error");
+  videoShowOcupado = true;
+  el("vsVentaGuardar").disabled = true;
+  mensajeVenta("Guardando...");
+  try {
+    const cuerpo = {
+      accion: "videoShowVentaAcademia",
+      clave: claveRecepcion,
+      alumnaId: v.previa.alumna.id,
+      cantidad: Number(el("vsVentaCantidad").value) || 1,
+      forma: v.forma,
+      entregado: v.forma === "efectivo" && el("vsVentaEntregado").checked,
+      confirmarNoShow: !v.previa.saleEnShow,
+      precioVisto: v.previa.precio,
+      quien: quienVideo(),
+    };
+    if (v.forma === "transferencia") cuerpo.archivoBase64 = (await prepararArchivoParaAirtable(v.archivo)).base64;
+    const r = await llamarWorker(cuerpo);
+    el("vsVenta").hidden = true;
+    ventaVideo = null;
+    const c = r.compra;
+    mensajeVideo(
+      c.forma === "Efectivo"
+        ? r.avisoIngreso || `✅ Venta guardada: ${c.cantidad} USB para ${c.alumna}, ${formatoQuetzales(c.monto)} en efectivo${c.entregado ? " (entregada)" : ""}. Ya quedó anotada en 💵 Ingresos diarios.`
+        : c.forma === "Paggo"
+          ? r.avisoLink || `✅ Link de Paggo listo para ${c.alumna}: muéstrale el QR o mándalo por WhatsApp.`
+          : `✅ Venta guardada con su comprobante: apruébala en la lista cuando la revises.`,
+      r.avisoLink || r.avisoIngreso ? "error" : "ok"
+    );
+    await cargarVideoShow();
+    if (c.forma === "Paggo" && c.linkPago) abrirQrVideo(c);
+  } catch (e) {
+    if (e.datos && e.datos.precioCambio) {
+      v.previa.precio = e.datos.precio;
+      pintarVenta();
+    }
+    mensajeVenta(e.message, "error");
+  } finally {
+    videoShowOcupado = false;
+    el("vsVentaGuardar").disabled = false;
+  }
+});
+
+// ---------- QR y WhatsApp del link de Paggo ----------
+function abrirQrVideo(c) {
+  const qr = qrcode(0, "M");
+  qr.addData(c.linkPago);
+  qr.make();
+  el("vsQrImagen").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  el("vsQrTitulo").textContent = `${c.alumna} · ${c.cantidad} USB · ${formatoQuetzales(c.monto)}`;
+  el("vsQrLink").href = c.linkPago;
+  el("vsQrLink").textContent = c.linkPago;
+  el("vsQr").hidden = false;
+}
+function cerrarQrVideo() {
+  el("vsQr").hidden = true;
+  // Al cerrar, por si ya pagaron mientras tanto.
+  cargarVideoShow();
+}
+el("vsBtnCerrarQr")?.addEventListener("click", cerrarQrVideo);
+el("vsQr")?.addEventListener("click", (e) => {
+  if (e.target === el("vsQr")) cerrarQrVideo();
+});
+
+async function enviarLinkVideo(c) {
+  mensajeVideo("");
+  try {
+    await llamarWorker({ accion: "videoShowEnviarLink", clave: claveRecepcion, compraId: c.compraId, quien: quienVideo() });
+    mensajeVideo(`✅ Link mandado por WhatsApp a la familia de ${c.alumna}.`, "ok");
+    await cargarVideoShow();
+  } catch (e) {
+    mensajeVideo(e.message, "error");
+  }
+}
+
+async function nuevoLinkVideo(c) {
+  mensajeVideo("");
+  try {
+    const r = await llamarWorker({ accion: "videoShowLinkRecepcion", clave: claveRecepcion, compraId: c.compraId });
+    await cargarVideoShow();
+    abrirQrVideo(r.compra);
+  } catch (e) {
+    mensajeVideo(e.message, "error");
+  }
+}
+
+// Comprobante subido en Recepción para una transferencia que no lo tenía.
+function botonComprobanteRecepcion(c) {
+  const label = crearEl("label", "btn-grande btn-chico vs-btn-abrir");
+  const span = crearEl("span", "", c.comprobante ? "📎 Cambiar comprobante" : "📎 Subir comprobante");
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*,.heic,.heif,.pdf,application/pdf";
+  input.hidden = true;
+  input.addEventListener("change", async () => {
+    const archivo = input.files && input.files[0];
+    input.value = "";
+    if (!archivo || videoShowOcupado) return;
+    videoShowOcupado = true;
+    span.textContent = "Subiendo...";
+    try {
+      const listo = await prepararArchivoParaAirtable(archivo);
+      await llamarWorker({ accion: "videoShowComprobanteDesdeRecepcion", clave: claveRecepcion, compraId: c.compraId, archivoBase64: listo.base64, quien: quienVideo() });
+      mensajeVideo(`✅ Comprobante de ${c.alumna} subido. Ya lo puedes aprobar.`, "ok");
+      await cargarVideoShow();
+    } catch (e) {
+      span.textContent = "📎 Subir comprobante";
+      mensajeVideo(e.message, "error");
+    } finally {
+      videoShowOcupado = false;
+    }
+  });
+  label.appendChild(span);
+  label.appendChild(input);
+  return label;
 }

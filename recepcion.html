@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="recepcion.css?v=video-show-v2" />
+<link rel="stylesheet" href="recepcion.css?v=video-show-v3" />
 </head>
 <body>
 
@@ -1103,6 +1103,50 @@
       </div>
       <p class="etiqueta-campo">Tu nombre (queda en el historial de cada compra)</p>
       <input type="text" id="vsInputQuien" class="input-texto" maxlength="60" placeholder="Ej. Karla" autocomplete="off" />
+      <button class="btn-grande btn-siguiente" id="vsBtnNuevaVenta" type="button">➕ Nueva venta en academia</button>
+      <div id="vsVenta" class="bloque-info vs-venta" hidden>
+        <p class="ficha-show-titulo">➕ Nueva venta en academia</p>
+        <div id="vsVentaPasoAlumna">
+          <p class="etiqueta-campo">Alumna (nombre o código)</p>
+          <input type="text" id="vsVentaBuscar" class="input-texto" placeholder="Escribe para buscar; vacío = alumnas del show" autocomplete="off" />
+          <div id="vsVentaLista" class="vs-venta-lista"></div>
+        </div>
+        <div id="vsVentaPasoDatos" hidden>
+          <div class="vs-venta-elegida">
+            <span id="vsVentaNombre" class="show-tarjeta-nombre"></span>
+            <button class="btn-enlace" id="vsVentaCambiarAlumna" type="button">Cambiar alumna</button>
+          </div>
+          <p class="vs-tarjeta-linea" id="vsVentaFamilia"></p>
+          <div id="vsVentaNoShow" class="vs-aviso-recepcion" hidden>
+            <p id="vsVentaNoShowTexto"></p>
+            <label class="vs-check"><input type="checkbox" id="vsVentaConfirmarNoShow" /> Sí, vender igual</label>
+          </div>
+          <div id="vsVentaAvisoFamilia" class="vs-aviso-recepcion" hidden></div>
+          <p class="vs-tarjeta-linea vs-tarjeta-fuerte" id="vsVentaPrecio"></p>
+          <p class="etiqueta-campo">Cantidad de Video Show</p>
+          <select id="vsVentaCantidad" class="input-select"></select>
+          <p class="vs-venta-total" id="vsVentaTotal"></p>
+          <p class="etiqueta-campo">Forma de pago</p>
+          <div class="chips-contenedor">
+            <button class="chip" type="button" data-vs-venta-forma="efectivo">💵 Efectivo</button>
+            <button class="chip" type="button" data-vs-venta-forma="paggo">💳 Tarjeta (link de Paggo)</button>
+            <button class="chip" type="button" data-vs-venta-forma="transferencia">🏦 Transferencia</button>
+          </div>
+          <label class="vs-check" id="vsVentaEntregadoCaja" hidden><input type="checkbox" id="vsVentaEntregado" /> Se lo llevan ahora (marcar entregado)</label>
+          <p class="pista-campo" id="vsVentaPistaForma"></p>
+          <div id="vsVentaArchivoCaja" hidden>
+            <label class="btn-grande btn-chico vs-btn-abrir vs-venta-archivo">
+              <span id="vsVentaArchivoTexto">📎 Elegir comprobante (foto o PDF)</span>
+              <input type="file" id="vsVentaArchivo" accept="image/*,.heic,.heif,.pdf,application/pdf" hidden />
+            </label>
+          </div>
+          <div class="show-acciones">
+            <button class="btn-grande btn-siguiente btn-chico" id="vsVentaGuardar" type="button">Guardar venta</button>
+            <button class="btn-enlace" id="vsVentaCancelar" type="button">Cancelar</button>
+          </div>
+        </div>
+        <p class="mensaje-form" id="vsVentaMensaje"></p>
+      </div>
       <div id="vsResumen" class="vs-resumen"></div>
       <div class="chips-contenedor vs-filtros">
         <button class="chip activo" type="button" data-vs-filtro="todas">Todas</button>
@@ -1114,6 +1158,17 @@
       </div>
       <p class="mensaje-form" id="vsMensaje"></p>
       <div id="vsLista" class="show-lista"><p class="lista-vacia">Cargando...</p></div>
+    </div>
+
+    <!-- QR del link de Paggo (venta en academia) -->
+    <div id="vsQr" class="visor-foto-traje" hidden role="dialog" aria-label="QR para pagar">
+      <button id="vsBtnCerrarQr" class="visor-foto-traje-cerrar" type="button" aria-label="Cerrar">✕</button>
+      <div class="vs-qr-caja">
+        <p class="vs-qr-titulo" id="vsQrTitulo"></p>
+        <div id="vsQrImagen" class="vs-qr-imagen"></div>
+        <p class="vs-qr-pie">Escanea con la cámara del celular para pagar con tarjeta.</p>
+        <a id="vsQrLink" class="vs-qr-link" target="_blank" rel="noopener"></a>
+      </div>
     </div>
 
     <!-- Comprobante en grande (video del show) -->
@@ -1704,7 +1759,7 @@
 </div>
 
 <script src="recepcion.js?v=video-show-v1"></script>
-<script src="recepcion-video-show.js?v=video-show-v2"></script>
+<script src="recepcion-video-show.js?v=video-show-v4"></script>
 <!-- Código QR de los links de las fichas, dibujado aquí mismo (sin
      mandar el link a un servicio de afuera). -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>

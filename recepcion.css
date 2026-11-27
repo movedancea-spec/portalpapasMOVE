@@ -1963,3 +1963,22 @@ font-size:13.5px; font-weight:700;
 .vs-visor-abrir{ position:absolute; top:14px; left:14px; color:#fff; font-weight:700; background:rgba(0,0,0,.45); padding:6px 12px; border-radius:99px; text-decoration:none; font-size:14px; }
 .vs-opcional{ font-weight:400; color:#999; font-size:12px; }
 .vs-precio-hoy{ font-weight:700; color:#1f7a4f; }
+.vs-venta{ margin-top:12px; }
+.vs-venta-lista{ display:flex; flex-direction:column; gap:6px; max-height:320px; overflow-y:auto; margin-top:8px; }
+.vs-venta-alumna{ display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:10px 12px; border:2px solid #ffe3f0; border-radius:12px; background:#fff; cursor:pointer; font:inherit; }
+.vs-venta-alumna:hover{ border-color:#ef4b9b; }
+.vs-venta-alumna-nombre{ font-weight:700; color:#444; overflow-wrap:anywhere; }
+.vs-venta-alumna-extra{ font-size:12.5px; color:#888; }
+.vs-no-show{ color:#b3134a; }
+.vs-venta-elegida{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.vs-aviso-recepcion{ margin:8px 0; padding:10px 12px; border-radius:12px; background:rgba(255,159,28,.12); color:#7a4a00; font-size:13.5px; display:flex; flex-direction:column; gap:4px; }
+.vs-check{ display:flex; align-items:center; gap:8px; margin:8px 0; font-size:14px; color:#444; cursor:pointer; }
+.vs-check input{ width:20px; height:20px; }
+.vs-venta-total{ font-weight:800; color:#444; margin:6px 0 4px; }
+.vs-venta-archivo{ display:inline-block; cursor:pointer; margin-top:6px; }
+.vs-vendida-academia{ color:#6a3fa0; }
+.vs-qr-caja{ background:#fff; border-radius:16px; padding:18px; max-width:360px; width:100%; text-align:center; }
+.vs-qr-titulo{ font-weight:800; color:#444; margin-bottom:8px; overflow-wrap:anywhere; }
+.vs-qr-imagen svg{ width:100%; height:auto; max-width:300px; }
+.vs-qr-pie{ color:#666; font-size:13px; margin-top:6px; }
+.vs-qr-link{ display:block; margin-top:8px; font-size:12px; color:#ef4b9b; overflow-wrap:anywhere; }

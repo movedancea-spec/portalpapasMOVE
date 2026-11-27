@@ -501,7 +501,7 @@ function mostrarPerfilDesdeDatos(datos) {
   actualizarTrajeShow();
   actualizarFotoShow();
   actualizarAvisoEntradas();
-  // "🎬 Comprar video del show" (video-show.js; si un index.html viejo no lo
+  // "🎬 Comprar Video Show" (video-show.js; si un index.html viejo no lo
   // cargó, no existe y no pasa nada).
   if (typeof window.actualizarVideoShow === "function") window.actualizarVideoShow();
 

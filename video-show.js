@@ -1,6 +1,6 @@
 // ==========================================
 // VIDEO DEL SHOW (2026-11-26) — portal de familias
-// Botón "🎬 Comprar video del show" del perfil y su pantalla. Va aparte de
+// Botón "🎬 Comprar Video Show" del perfil y su pantalla. Va aparte de
 // portal.js y usa sus funciones (llamarWorker, credencialesAlumna,
 // alumnaSeleccionada, comprimirFoto, leerArchivoBase64, mostrarPantalla).
 // El Worker decide todo (videoShowDeAlumna): si el interruptor está
@@ -56,7 +56,7 @@
       if (!alumnaSeleccionada || alumnaSeleccionada.id !== id) return;
       alumnaDelVideo = id;
       datosVideo = d.activo ? d : null;
-      boton.textContent = d.boton || "🎬 Comprar video del show";
+      boton.textContent = d.boton || "🎬 Comprar Video Show";
       boton.hidden = !d.activo;
     } catch (e) {
       boton.hidden = true;
@@ -68,7 +68,7 @@
       const d = await pedir({ accion: "videoShowDeAlumna" });
       datosVideo = d.activo ? d : null;
       if ($("btnVideoShow")) {
-        $("btnVideoShow").textContent = d.boton || "🎬 Comprar video del show";
+        $("btnVideoShow").textContent = d.boton || "🎬 Comprar Video Show";
         $("btnVideoShow").hidden = !d.activo;
       }
     } catch (e) {
@@ -125,7 +125,7 @@
     card.appendChild(titulo);
     card.appendChild(fila("Compra", c.compraId));
     card.appendChild(fila("Fecha", fecha(c.fecha)));
-    card.appendChild(fila("Forma de pago", c.forma === "Paggo" ? "Tarjeta (Paggo)" : "Transferencia"));
+    card.appendChild(fila("Forma de pago", { Paggo: "Tarjeta (Paggo)", Efectivo: "Efectivo (en la academia)" }[c.forma] || "Transferencia"));
     if (c.entregadoFecha) card.appendChild(fila("Entregado", fecha(c.entregadoFecha)));
 
     if (c.clave === "pagado") card.appendChild(crear("p", "vs-nota", "📦 Recógela en Recepción de la academia."));
