@@ -1927,3 +1927,39 @@ font-size:13.5px; font-weight:700;
 }
 .aviso-trajes-nuevos[hidden]{ display:none; }
 .aviso-trajes-nuevos .btn-chico{ width:auto; }
+
+/* ===== 🎬 Video del show (recepcion-video-show.js) ===== */
+.vs-confirmar{ margin-top:10px; padding:10px 12px; border-radius:12px; background:#fff; border:2px solid #ffe3f0; }
+.vs-confirmar p{ color:#444; font-size:14px; margin-bottom:6px; }
+.vs-resumen{ margin:14px 0 8px; }
+.vs-resumen-grande{ display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:14px; background:#effaf4; border:2px solid #bfe9d3; }
+.vs-resumen-numero{ font-size:34px; font-weight:800; color:#1f9d63; line-height:1; }
+.vs-resumen-texto{ font-weight:700; color:#2c5e47; }
+.vs-resumen-detalle{ margin-top:6px; color:#666; font-size:13px; }
+.vs-filtros{ margin:8px 0; }
+.vs-tarjeta-sub{ color:#888; font-size:12.5px; }
+.vs-tarjeta-linea{ color:#555; font-size:13.5px; overflow-wrap:anywhere; }
+.vs-tarjeta-fuerte{ font-weight:700; color:#444; }
+.vs-estado{ flex-shrink:0; padding:4px 10px; border-radius:99px; font-size:12px; font-weight:700; text-align:center; }
+.vs-estado-pagado{ background:rgba(46,182,125,.15); color:#1f7a4f; }
+.vs-estado-revision{ background:rgba(255,159,28,.18); color:#9a5c00; }
+.vs-estado-pendiente{ background:rgba(120,120,120,.12); color:#555; }
+.vs-estado-malo{ background:rgba(224,36,94,.12); color:#b3134a; }
+.vs-estado-gris{ background:rgba(120,120,120,.12); color:#666; }
+.vs-entregado{ color:#1f7a4f; font-weight:700; }
+.vs-por-entregar{ color:#9a5c00; font-weight:700; }
+.vs-motivo{ color:#b3134a; }
+.vs-comprobante{ display:flex; flex-direction:column; gap:6px; margin-top:6px; }
+.vs-mini{ width:120px; height:120px; padding:0; border:2px solid #ffe3f0; border-radius:10px; overflow:hidden; background:#fafafa; cursor:zoom-in; }
+.vs-mini img{ width:100%; height:100%; object-fit:cover; display:block; }
+.vs-mini-error{ cursor:default; }
+.vs-mini-error::after{ content:"No se pudo cargar"; font-size:12px; color:#999; }
+.vs-btn-abrir{ align-self:flex-start; background:#fff; color:#ef4b9b; border:2px solid #ef4b9b; }
+.vs-btn-rechazar{ background:#fff; color:#e0245e; border:2px solid #e0245e; }
+.vs-rechazo{ margin-top:8px; display:flex; flex-direction:column; gap:6px; }
+.vs-historial{ margin-top:6px; font-size:12.5px; color:#666; }
+.vs-historial summary{ cursor:pointer; font-weight:700; }
+.vs-historial pre{ white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; margin-top:4px; }
+.vs-visor-abrir{ position:absolute; top:14px; left:14px; color:#fff; font-weight:700; background:rgba(0,0,0,.45); padding:6px 12px; border-radius:99px; text-decoration:none; font-size:14px; }
+.vs-opcional{ font-weight:400; color:#999; font-size:12px; }
+.vs-precio-hoy{ font-weight:700; color:#1f7a4f; }

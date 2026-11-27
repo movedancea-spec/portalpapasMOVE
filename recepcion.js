@@ -4890,7 +4890,7 @@ function cambiarPestanaShow(nombre) {
   });
   // "?.": hasta 10 min tras publicar, un recepcion.html viejo en caché puede
   // cargar este archivo nuevo (GitHub Pages ignora el ?v=).
-  ["Catalogo", "Asignar", "Fotos", "Resumen", "Trajes", "Entregas", "Recibir", "Pagos", "Modista"].forEach((n) => {
+  ["Catalogo", "Asignar", "Fotos", "Resumen", "Trajes", "Entregas", "Recibir", "Pagos", "Modista", "Video"].forEach((n) => {
     const vista = el("vistaShow" + n);
     if (vista) vista.hidden = n !== nombre;
   });
@@ -4899,6 +4899,8 @@ function cambiarPestanaShow(nombre) {
   if (nombre === "Pagos") cargarPagosModista();
   if (nombre === "Modista") cargarLinkModista();
   if (nombre === "Entregas" && el("vistaShowEntregas")) cargarEntregasTrajes();
+  // recepcion-video-show.js (si un recepcion.html viejo no lo cargó, no existe).
+  if (nombre === "Video" && typeof cargarVideoShow === "function") cargarVideoShow();
   if (nombre === "Trajes" || nombre === "Entregas") revisarTrajesEnVivo();
 }
 

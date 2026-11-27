@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="temas-fecha.css?v=emojis-rapidos-v2" />
-<link rel="stylesheet" href="portal.css?v=entrega-trajes-v1" />
+<link rel="stylesheet" href="portal.css?v=video-show-v1" />
 <link rel="stylesheet" href="juego-baile.css?v=1" />
 </head>
 <body>
@@ -134,6 +134,8 @@
     <!-- Solo si Recepción lo encendió y la alumna sale en el show (ver portal.js, FOTO DEL SHOW). -->
     <button class="btn-grande btn-siguiente" id="btnFotoShow" type="button" hidden>📸 Foto del show</button>
     <button class="btn-grande btn-siguiente" id="btnEstadoTrajes" type="button" hidden>👗 Estado de trajes</button>
+    <!-- Solo si Recepción lo encendió y la alumna sale en el show (ver video-show.js). -->
+    <button class="btn-grande btn-siguiente" id="btnVideoShow" type="button" hidden>🎬 Comprar video del show</button>
 
     <button class="btn-grande btn-siguiente" id="btnMensajesAnuncios" type="button">📢 Mensajes e información importante MOVE</button>
     <button class="btn-grande btn-siguiente" id="btnMensajesMaestra" type="button">👩‍🏫 Mensajes de tu maestra</button>
@@ -301,6 +303,15 @@
     <button class="btn-grande btn-siguiente" id="btnAtrasEstadoTrajes" type="button">← Volver al perfil</button>
   </section>
 
+  <!-- ============ PANTALLA 5C2: VIDEO DEL SHOW (ver video-show.js) ============ -->
+  <section id="pantallaVideoShow" class="pantalla" hidden>
+    <p class="perfil-nombre">🎬 Video del show</p>
+    <p class="lista-alumnas-aviso" style="padding-top:0;">El Video Show se entrega en la academia.</p>
+    <p id="vsMensaje" class="vs-mensaje" role="status" hidden></p>
+    <div id="vsContenido" class="vs-contenido"></div>
+    <button class="btn-grande btn-siguiente" id="btnAtrasVideoShow" type="button">← Volver al perfil</button>
+  </section>
+
   <!-- ============ PANTALLA 5D: AVISOS DE ENTRADAS ============ -->
   <section id="pantallaAvisosEntradas" class="pantalla" hidden>
     <p class="perfil-nombre">🎟️ Avisos de entradas</p>
@@ -370,7 +381,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="temas-fecha.js?v=emojis-rapidos-v2"></script>
-<script src="portal.js?v=trajes-vivo-v1"></script>
+<script src="portal.js?v=video-show-v1"></script>
+<script src="video-show.js?v=video-show-v5"></script>
 <script src="juego-baile.js?v=1"></script>
 <script>
   if ("serviceWorker" in navigator) {

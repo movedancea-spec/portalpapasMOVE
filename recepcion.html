@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="recepcion.css?v=trajes-vivo-v1" />
+<link rel="stylesheet" href="recepcion.css?v=video-show-v2" />
 </head>
 <body>
 
@@ -901,6 +901,7 @@
       <button class="chip" type="button" data-show-pestana="Recibir">🧵 Recibir trajes</button>
       <button class="chip" type="button" data-show-pestana="Pagos">💸 Pagos modista</button>
       <button class="chip" type="button" data-show-pestana="Modista">🧵 Link modista</button>
+      <button class="chip" type="button" data-show-pestana="Video">🎬 Video del show</button>
     </div>
     <p class="mensaje-form" id="mensajeShow"></p>
 
@@ -1065,6 +1066,61 @@
     <div id="visorFotoTraje" class="visor-foto-traje" hidden role="dialog" aria-label="Foto del traje">
       <button id="btnCerrarVisorTraje" class="visor-foto-traje-cerrar" type="button" aria-label="Cerrar">✕</button>
       <img id="imgVisorTraje" alt="Foto del traje" />
+    </div>
+
+    <!-- 🎬 Video del show: compras de la USB desde el portal (ver recepcion-video-show.js). -->
+    <div id="vistaShowVideo" hidden>
+      <div id="vsCajaInterruptor" class="ficha-show apagada">
+        <p class="ficha-show-titulo">Mostrar compra del video en el portal</p>
+        <div class="ficha-interruptor">
+          <button class="ficha-interruptor-btn" id="vsBtnEncender" type="button">Encender</button>
+          <button class="ficha-interruptor-btn" id="vsBtnApagar" type="button">Apagar</button>
+        </div>
+        <p class="pista-campo" id="vsPistaInterruptor">Cargando...</p>
+        <div id="vsConfirmarInterruptor" class="vs-confirmar" hidden>
+          <p id="vsTextoConfirmar"></p>
+          <div class="show-acciones">
+            <button class="btn-grande btn-siguiente btn-chico" id="vsBtnConfirmarSi" type="button">Sí</button>
+            <button class="btn-enlace" id="vsBtnConfirmarNo" type="button">Cancelar</button>
+          </div>
+        </div>
+      </div>
+      <div class="bloque-info">
+        <p class="etiqueta-campo">Precio normal (Q)</p>
+        <input type="number" id="vsInputPrecio" class="input-texto" min="2" step="0.01" inputmode="decimal" placeholder="Ej. 200" />
+        <p class="etiqueta-campo">Precio de preventa (Q) <span class="vs-opcional">opcional</span></p>
+        <input type="number" id="vsInputPrecioPreventa" class="input-texto" min="2" step="0.01" inputmode="decimal" placeholder="Ej. 150" />
+        <p class="etiqueta-campo">Preventa válida hasta <span class="vs-opcional">incluye todo ese día (hora de Guatemala)</span></p>
+        <input type="date" id="vsInputPreventaHasta" class="input-texto" />
+        <p class="pista-campo">Mientras dure la preventa, el portal muestra y cobra el precio de preventa; al terminar, cobra el normal solo. Deja los dos vacíos si no hay preventa.</p>
+        <p class="pista-campo vs-precio-hoy" id="vsPrecioHoy"></p>
+        <p class="etiqueta-campo">Nota del precio <span class="vs-opcional">se ve en el portal debajo del precio; vacía no se muestra</span></p>
+        <textarea id="vsInputNotaPrecio" class="input-textarea" rows="2" maxlength="500" placeholder="Ej. Precio de preventa Q150 hasta el 5 de diciembre. Después será de Q200."></textarea>
+        <p class="etiqueta-campo">Datos para transferir</p>
+        <textarea id="vsInputTransferencia" class="input-textarea" rows="4" maxlength="1000" placeholder="Banco, tipo y número de cuenta, a nombre de quién"></textarea>
+        <p class="pista-campo">Las familias los ven en el portal al elegir “Pagar por transferencia”.</p>
+        <button class="btn-grande btn-siguiente" id="vsBtnGuardarConfig" type="button">Guardar precios, nota y datos</button>
+      </div>
+      <p class="etiqueta-campo">Tu nombre (queda en el historial de cada compra)</p>
+      <input type="text" id="vsInputQuien" class="input-texto" maxlength="60" placeholder="Ej. Karla" autocomplete="off" />
+      <div id="vsResumen" class="vs-resumen"></div>
+      <div class="chips-contenedor vs-filtros">
+        <button class="chip activo" type="button" data-vs-filtro="todas">Todas</button>
+        <button class="chip" type="button" data-vs-filtro="revision">🔎 Por revisar</button>
+        <button class="chip" type="button" data-vs-filtro="pendiente">⏳ Pendientes de pago</button>
+        <button class="chip" type="button" data-vs-filtro="preparar">📦 Pagadas por entregar</button>
+        <button class="chip" type="button" data-vs-filtro="entregadas">✅ Entregadas</button>
+        <button class="chip" type="button" data-vs-filtro="otras">✖ Rechazadas y otras</button>
+      </div>
+      <p class="mensaje-form" id="vsMensaje"></p>
+      <div id="vsLista" class="show-lista"><p class="lista-vacia">Cargando...</p></div>
+    </div>
+
+    <!-- Comprobante en grande (video del show) -->
+    <div id="vsVisor" class="visor-foto-traje" hidden role="dialog" aria-label="Comprobante">
+      <button id="vsBtnCerrarVisor" class="visor-foto-traje-cerrar" type="button" aria-label="Cerrar">✕</button>
+      <a id="vsAbrirVisor" class="vs-visor-abrir" target="_blank" rel="noopener">Abrir en otra pestaña ↗</a>
+      <img id="vsImgVisor" alt="Comprobante" />
     </div>
 
     <!-- Recibir trajes de la modista (etapa INTERNA: el portal nunca la ve) -->
@@ -1647,7 +1703,8 @@
 
 </div>
 
-<script src="recepcion.js?v=trajes-vivo-v1"></script>
+<script src="recepcion.js?v=video-show-v1"></script>
+<script src="recepcion-video-show.js?v=video-show-v2"></script>
 <!-- Código QR de los links de las fichas, dibujado aquí mismo (sin
      mandar el link a un servicio de afuera). -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>

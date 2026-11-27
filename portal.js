@@ -167,6 +167,7 @@ function mostrarPantalla(id) {
     "pantallaMensajesMaestra",
     "pantallaReconocimientos",
     "pantallaEstadoTrajes",
+    "pantallaVideoShow",
     "pantallaFotoShow",
     "pantallaAvisosEntradas",
     "pantallaInfoImportante",
@@ -500,6 +501,9 @@ function mostrarPerfilDesdeDatos(datos) {
   actualizarTrajeShow();
   actualizarFotoShow();
   actualizarAvisoEntradas();
+  // "🎬 Comprar video del show" (video-show.js; si un index.html viejo no lo
+  // cargó, no existe y no pasa nada).
+  if (typeof window.actualizarVideoShow === "function") window.actualizarVideoShow();
 
   // Los Mensajes de Recepción y los Avisos de la maestra ya NO se
   // muestran solos al entrar — quedan detrás de sus propios botones
