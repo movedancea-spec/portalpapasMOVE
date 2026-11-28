@@ -203,3 +203,8 @@ tr:last-child td{ border-bottom:0; }
 .permisos-lista{ display:flex; flex-direction:column; gap:4px; }
 .permisos-lista .etiqueta{ margin:12px 0 2px; }
 .permisos-lista.apagada{ opacity:.45; }
+/* ===== Dispositivos ===== */
+.dispositivos{ margin-top:26px; max-width:720px; }
+.dispositivos h2{ font-size:18px; margin:0 0 4px; }
+/* ===== Fase 6 ===== */
+.relleno{ box-shadow:0 0 0 3px rgba(239,75,155,.35); transition:box-shadow .3s; }

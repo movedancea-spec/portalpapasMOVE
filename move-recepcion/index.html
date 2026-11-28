@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="panel.css?v=fase5-v1" />
+<link rel="stylesheet" href="panel.css?v=fase6-v2" />
 </head>
 <body>
 <!-- Panel Move Recepción (Fase 0). Todo lo pide al Worker portalalumnas
@@ -23,6 +23,9 @@
     <div id="entrarPasoClave">
       <label class="etiqueta" for="entrarClave">Clave de Recepción</label>
       <input id="entrarClave" class="campo" type="password" autocomplete="current-password" placeholder="Clave de Recepción" />
+      <label class="etiqueta" for="entrarNombreDispositivo" style="margin-top:10px">Nombre de este dispositivo</label>
+      <input id="entrarNombreDispositivo" class="campo" type="text" maxlength="40" placeholder="Ej. Compu de recepción" />
+      <p class="ayuda">Se pide una sola vez: este dispositivo queda autorizado 90 días y después solo se elige el nombre y se pone el PIN.</p>
       <button id="entrarSeguir" class="btn btn-rosa btn-ancho" type="button">Seguir</button>
     </div>
     <div id="entrarPasoPersona" hidden>
@@ -37,6 +40,7 @@
       <button id="entrarOtraPersona" class="btn-enlace" type="button">← No soy yo</button>
     </div>
     <p id="entrarMensaje" class="mensaje" role="status"></p>
+    <button id="entrarOlvidarDispositivo" class="btn-enlace btn-chico-enlace" type="button" hidden>Olvidar este dispositivo</button>
     <button id="entrarPersonasAdmin" class="btn-enlace btn-chico-enlace" type="button">👤 Personas (Dirección)</button>
   </div>
 </section>
@@ -79,6 +83,6 @@
 </div>
 <div id="toast" class="toast" hidden role="status"></div>
 
-<script src="panel.js?v=fase5-v1"></script>
+<script src="panel.js?v=fase6-v2"></script>
 </body>
 </html>

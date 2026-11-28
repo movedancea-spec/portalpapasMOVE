@@ -17,6 +17,25 @@
     ? "http://localhost:8787"
     : "https://portalalumnas.movedancea.workers.dev";
   const LLAVE_SESION = "mr_sesion";
+  // Permiso firmado del dispositivo (nunca la clave): 90 días.
+  const LLAVE_DISPOSITIVO = "mr_dispositivo";
+  const leerDispositivo = () => {
+    try {
+      const d = JSON.parse(localStorage.getItem(LLAVE_DISPOSITIVO) || "null");
+      return d && d.permiso && d.vence > Date.now() ? d : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  const guardarDispositivo = (d) => {
+    try {
+      if (d) localStorage.setItem(LLAVE_DISPOSITIVO, JSON.stringify(d));
+      else localStorage.removeItem(LLAVE_DISPOSITIVO);
+    } catch (e) {
+      /* sin almacenamiento: se pide la clave cada vez, como antes */
+    }
+  };
+  const MINUTOS_SIN_USO = 120; // 2 horas: igual que el Worker
   const SEGUNDOS_VIVO = 15;
 
   // Menú completo del plan. "modulo" = id en el catálogo del Worker; si el
@@ -58,6 +77,7 @@
     pagosEspeciales: "➕ Nuevo pago especial", abonos: "➕ Registrar abono", ebiLink: "➕ Nuevo pago EBI",
     asistencia: "✅ Marcar asistencia",
     pruebas: "➕ Nueva clase de prueba", prospectos: "➕ Nuevo prospecto",
+    ventaUniformes: "➕ Registrar venta", inventario: "➕ Nueva prenda",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -265,26 +285,23 @@
   function mostrarEntrar(mensaje) {
     $("app").hidden = true;
     $("pantallaEntrar").hidden = false;
-    $("entrarPasoClave").hidden = false;
+    $("entrarPasoClave").hidden = true;
     $("entrarPasoPersona").hidden = true;
     $("entrarPasoPin").hidden = true;
     $("entrarClave").value = "";
     claveEntrada = "";
     mensajeEntrar(mensaje || "", mensaje ? "error" : "");
+    const disp = leerDispositivo();
+    $("entrarOlvidarDispositivo").hidden = !disp;
+    // Dispositivo autorizado: directo a elegir el nombre.
+    if (disp) return cargarPersonas({ dispositivo: disp.permiso }, mensaje);
+    $("entrarPasoClave").hidden = false;
     setTimeout(() => $("entrarClave").focus(), 50);
   }
-  function mensajeEntrar(t, tipo) {
-    $("entrarMensaje").textContent = t;
-    $("entrarMensaje").className = "mensaje" + (tipo ? " " + tipo : "");
-  }
 
-  async function seguirConClave() {
-    const clave = $("entrarClave").value.trim();
-    if (!clave) return mensajeEntrar("Escribe la Clave de Recepción.", "error");
-    $("entrarSeguir").disabled = true;
+  async function cargarPersonas(credencial, mensaje) {
     try {
-      const r = await api("mrUsuariosEntrada", { clave }, { conSesion: false });
-      claveEntrada = clave;
+      const r = await api("mrUsuariosEntrada", credencial, { conSesion: false });
       const lista = $("entrarPersonas");
       lista.innerHTML = "";
       r.usuarios.forEach((u) => {
@@ -296,7 +313,36 @@
       $("entrarSinPersonas").hidden = r.usuarios.length > 0;
       $("entrarPasoClave").hidden = true;
       $("entrarPasoPersona").hidden = false;
-      mensajeEntrar("");
+      mensajeEntrar(mensaje || "", mensaje ? "error" : "");
+    } catch (e) {
+      if (e.datos && e.datos.dispositivo === false) {
+        guardarDispositivo(null);
+        $("entrarOlvidarDispositivo").hidden = true;
+      }
+      $("entrarPasoPersona").hidden = true;
+      $("entrarPasoClave").hidden = false;
+      mensajeEntrar(e.message, "error");
+    }
+  }
+  function mensajeEntrar(t, tipo) {
+    $("entrarMensaje").textContent = t;
+    $("entrarMensaje").className = "mensaje" + (tipo ? " " + tipo : "");
+  }
+
+  // Primera vez en este dispositivo: la clave lo autoriza (el Worker devuelve
+  // un permiso firmado; la clave no se guarda).
+  async function seguirConClave() {
+    const clave = $("entrarClave").value.trim();
+    const nombre = $("entrarNombreDispositivo").value.trim();
+    if (!clave) return mensajeEntrar("Escribe la Clave de Recepción.", "error");
+    if (!nombre) return mensajeEntrar("Ponle un nombre a este dispositivo (ej. «Compu de recepción»).", "error");
+    $("entrarSeguir").disabled = true;
+    try {
+      const r = await api("mrAutorizarDispositivo", { clave, nombre }, { conSesion: false });
+      guardarDispositivo({ permiso: r.dispositivo, vence: r.vence, nombre: r.nombre });
+      $("entrarClave").value = "";
+      $("entrarOlvidarDispositivo").hidden = false;
+      await cargarPersonas({ dispositivo: r.dispositivo });
     } catch (e) {
       mensajeEntrar(e.message, "error");
     } finally {
@@ -331,16 +377,44 @@
     if (pinTecleado.length < 4) return mensajeEntrar("El PIN es de 4 a 6 números.", "error");
     mensajeEntrar("Entrando…");
     try {
-      const r = await api("mrEntrar", { clave: claveEntrada, usuarioId: personaElegida.id, pin: pinTecleado }, { conSesion: false });
+      const disp = leerDispositivo();
+      const r = await api("mrEntrar", { ...(disp ? { dispositivo: disp.permiso } : { clave: claveEntrada }), usuarioId: personaElegida.id, pin: pinTecleado }, { conSesion: false });
       claveEntrada = "";
       pinTecleado = "";
       iniciarApp(r);
     } catch (e) {
       pinTecleado = "";
       pintarPin();
+      if (e.datos && e.datos.dispositivo === false) {
+        guardarDispositivo(null);
+        return mostrarEntrar(e.message);
+      }
       mensajeEntrar(e.message, "error");
     }
   }
+
+  // ---------- Sesión: 2 horas sin uso ----------
+  // Mientras se usa (clics, teclas, toques), la sesión se renueva sola; sin
+  // uso vence en el Worker y aquí se vuelve a pedir el PIN (el dispositivo
+  // sigue autorizado).
+  let ultimaActividad = Date.now();
+  let ultimaRenovacion = Date.now();
+  ["click", "keydown", "touchstart"].forEach((ev) => document.addEventListener(ev, () => (ultimaActividad = Date.now()), { passive: true }));
+  setInterval(async () => {
+    if (!sesion || !sesion.token) return;
+    if (sesion.vence && Date.now() >= sesion.vence) return salir(`Se cerró tu sesión por no usarla en 2 horas. Pon tu PIN otra vez.`);
+    if (ultimaActividad > ultimaRenovacion && Date.now() - ultimaRenovacion > 4 * 60000) {
+      try {
+        const r = await api("mrRenovar");
+        sesion.token = r.token;
+        sesion.vence = r.vence;
+        guardarSesionLocal(sesion);
+        ultimaRenovacion = Date.now();
+      } catch (e) {
+        /* sin internet: se intenta en el siguiente minuto */
+      }
+    }
+  }, 60000);
 
   function armarTeclado() {
     const t = $("entrarTeclado");
@@ -370,6 +444,7 @@
   // ---------- App ----------
   function iniciarApp(datos) {
     sesion = { ...(sesion || {}), ...datos };
+    ultimaRenovacion = ultimaActividad = Date.now();
     if (datos.token) guardarSesionLocal(sesion);
     modulos = new Map((sesion.modulos || []).map((m) => [m.id, m]));
     $("nombreUsuario").textContent = sesion.usuario.nombre;
@@ -531,7 +606,7 @@
     const pintores = {
       asistencias: pintarTarjetaAsistencias, cumpleanos: pintarTarjetaCumpleanos, mensualidades: pintarTarjetaMensualidades,
       pagosLink: pintarTarjetaPagosLink, mensajesMaestras: pintarTarjetaMensajes, ingresos: pintarTarjetaIngresos, cortePos: pintarTarjetaCortePos,
-      porRevisar: pintarTarjetaPorRevisar, pruebas: pintarTarjetaPruebas, prospectos: pintarTarjetaProspectos,
+      porRevisar: pintarTarjetaPorRevisar, pruebas: pintarTarjetaPruebas, prospectos: pintarTarjetaProspectos, uniformes: pintarTarjetaUniformes,
     };
     nodos.forEach((a, id) => {
       const def = porId.get(id);
@@ -650,6 +725,14 @@
     const filas = d.lista.map((x) => [x.nombre, x.fecha === hoyGuatemala() ? "hoy" : formatear({ tipo: "fecha" }, x.fecha)]);
     if (!filas.length) filas.push(["Nadie para seguir hoy."]);
     reemplazarCuerpo(a, [crear("span", "t-num", String(d.porSeguir)), crear("span", "t-det", "con seguimiento para hoy o atrasado"), miniLista(filas), crear("span", "t-ir", "Ver prospectos →")]);
+  }
+
+  function pintarTarjetaUniformes(a, d) {
+    a.href = "#m/inventario";
+    if (d.total) a.classList.add("t-aviso");
+    const filas = d.lista.map((x) => [x.codigo, x.disponible <= 0 ? "agotado" : `quedan ${x.disponible}`]);
+    if (!filas.length) filas.push(["Todas las prendas tienen suficiente."]);
+    reemplazarCuerpo(a, [crear("span", "t-num", String(d.total)), crear("span", "t-det", "prendas en el mínimo o agotadas"), miniLista(filas), crear("span", "t-ir", "Ver inventario →")]);
   }
 
   function pintarTarjetaMensajes(a, d) {
@@ -1146,6 +1229,23 @@
         }
         caja.appendChild(d);
       });
+      // Elegir la prenda del inventario llena prenda, talla y color (se
+      // pueden corregir antes de guardar).
+      entradas.forEach(({ c, el }) => {
+        if (!c.rellena) return;
+        el.nodo.addEventListener("vinculo-elegido", (ev) => {
+          const valores = ev.detail.rellenar || {};
+          Object.entries(valores).forEach(([destino, valor]) => {
+            const e = entradas.get(destino);
+            const input = e && e.el.nodo.matches("input,select,textarea") ? e.el.nodo : e && e.el.nodo.querySelector("input,select,textarea");
+            if (input && valor) {
+              input.value = valor;
+              input.classList.add("relleno");
+              setTimeout(() => input.classList.remove("relleno"), 1500);
+            }
+          });
+        });
+      });
       const msg = crear("p", "mensaje");
       const botones = crear("div", "ficha-botones");
       const g = crear("button", "btn btn-rosa", creando ? (m.id === "cortesPos" ? "Registrar corte" : "Crear") : "Guardar");
@@ -1528,6 +1628,8 @@
             if (c.uno) elegidos.splice(0, elegidos.length, o.id);
             else if (!elegidos.includes(o.id)) elegidos.push(o.id);
             pintarChips();
+            // Para llenar otros campos con lo de la opción (prenda, talla, color).
+            caja.dispatchEvent(new CustomEvent("vinculo-elegido", { detail: o }));
             lista.innerHTML = "";
             buscar.value = "";
           });
@@ -1745,6 +1847,20 @@
       prellenado.ESTADO = "✅ Presente";
     }
     if (m.id === "prospectos") prellenado.FECHA = hoyGuatemala();
+    if (m.id === "ventaUniformes") {
+      prellenado["FECHA VENTA"] = hoyGuatemala();
+      prellenado["CANTIDAD VENDIDA"] = 1;
+      if (/^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
+        prellenado.ALUMNAS = [alumna];
+        nombres[alumna] = params.get("nombre") || "Alumna";
+      }
+      // Desde la ficha de la prenda: prenda, talla y color los pone el Worker.
+      const inv = params.get("inventario");
+      if (/^rec[A-Za-z0-9]{14}$/.test(inv || "")) {
+        prellenado.INVENTARIO = [inv];
+        nombres[inv] = params.get("nombre") || "Prenda";
+      }
+    }
     if (m.id === "ebiLink") {
       if (/^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
         prellenado.ALUMNAS = [alumna];
@@ -1766,7 +1882,7 @@
   // ---------- Ficha de alumna (todo junto) ----------
   async function verFichaAlumna(vista, id, params = new URLSearchParams()) {
     marcarMenu("alumnas");
-    vistaActual.escucha = ["alumnas", "pagos", "pagosEspeciales", "asistencia"];
+    vistaActual.escucha = ["alumnas", "pagos", "pagosEspeciales", "asistencia", "ventaUniformes"];
     const m = modulos.get("alumnas");
     const mP = modulos.get("pagos");
     const fila = encabezado(vista, "👧 Alumna", "", { texto: "Alumnas", ruta: "#m/alumnas" });
@@ -1831,7 +1947,7 @@
       { id: "datos", texto: "📝 Datos" },
       { id: "especiales", texto: `🧾 Pagos especiales (${(d.pagosEspeciales || []).length})` },
       { id: "asistencia", texto: `✅ Asistencia (${(d.asistencias || []).length})` },
-      { id: "uniformes", texto: `👕 Uniformes (${d.conteos.uniformes})`, fase: 6 },
+      { id: "uniformes", texto: `👕 Uniformes (${(d.uniformes || []).length})` },
     ];
     const abrir = (pid) => {
       pest.querySelectorAll("button").forEach((b) => b.classList.toggle("activo", b.dataset.id === pid));
@@ -1843,6 +1959,14 @@
         pintarFicha(caja, m, { registro: a, nombres: d.nombres }, { alGuardar: () => enrutar() });
       } else if (pid === "pagos") {
         contenido.appendChild(listaPagosAlumna(mP, d));
+      } else if (pid === "uniformes" && modulos.has("ventaUniformes")) {
+        const mVU = modulos.get("ventaUniformes");
+        const fila2 = crear("div", "acciones-pestana");
+        const b = crear("a", "btn btn-borde", TITULOS_NUEVO.ventaUniformes);
+        b.href = `#m/ventaUniformes/nuevo?alumna=${a.id}&nombre=${encodeURIComponent(nombre)}`;
+        fila2.appendChild(b);
+        contenido.appendChild(fila2);
+        contenido.appendChild(tablaRegistros(mVU, d.uniformes || [], d.nombres, { sinCampo: "ALUMNAS", vacio: "No tiene uniformes vendidos." }));
       } else if (pid === "asistencia" && modulos.has("asistencia")) {
         const mAs = modulos.get("asistencia");
         const fila2 = crear("div", "acciones-pestana");
@@ -2024,6 +2148,54 @@
         if (!sesion) mostrarEntrar();
       });
       cont.appendChild(fuera);
+      // Dispositivos autorizados (se cargan aparte).
+      const secDisp = crear("section", "dispositivos");
+      cont.appendChild(secDisp);
+      pintarDispositivos(secDisp);
+    };
+    const pintarDispositivos = async (sec, lista) => {
+      sec.innerHTML = "";
+      sec.appendChild(crear("h2", "", "💻 Dispositivos autorizados"));
+      sec.appendChild(crear("p", "sub", "Entran solo con nombre y PIN, 90 días desde que se autorizaron. Cambiar la Clave de Recepción los quita todos."));
+      try {
+        if (!lista) lista = (await pedir({ op: "dispositivos" })).dispositivos;
+      } catch (e) {
+        return sec.appendChild(crear("p", "mensaje error", e.message));
+      }
+      const tabla = crear("div", "orden-lista personas-tabla");
+      if (!lista.length) tabla.appendChild(crear("p", "sub", "No hay dispositivos autorizados."));
+      const quitar = async (datos, texto) => {
+        const ok = await ventana({ titulo: "💻 Quitar", cuerpo: texto, aceptar: "Sí, quitar", peligro: true });
+        if (!ok) return;
+        try {
+          const r = await pedir(datos);
+          avisar("✅ Listo. Esas sesiones se cierran en menos de un minuto.");
+          pintarDispositivos(sec, r.dispositivos);
+        } catch (e) {
+          avisar(e.message);
+        }
+      };
+      lista.forEach((d) => {
+        const f = crear("div", "orden-fila");
+        const s2 = crear("span", "", d.nombre);
+        s2.appendChild(crear("small", "", `autorizado ${FECHA_HORA_GT.format(new Date(d.creado))}` + (d.ultimoUso ? ` · último uso ${FECHA_HORA_GT.format(new Date(d.ultimoUso))}` : "") + (d.vence ? ` · vence ${FECHA_GT.format(new Date(d.vence))}` : "")));
+        f.appendChild(s2);
+        const b = crear("button", "", "🗑");
+        b.type = "button";
+        b.title = "Quitar";
+        b.setAttribute("aria-label", "Quitar " + d.nombre);
+        b.addEventListener("click", () => quitar({ op: "quitarDispositivo", dispositivoId: d.id }, `«${d.nombre}» tendrá que volver a poner la Clave de Recepción.`));
+        f.appendChild(b);
+        tabla.appendChild(f);
+      });
+      sec.appendChild(tabla);
+      if (lista.length > 1) {
+        const todos = crear("button", "btn btn-peligro", "Quitar todos");
+        todos.type = "button";
+        todos.style.marginTop = "10px";
+        todos.addEventListener("click", () => quitar({ op: "quitarDispositivos" }, `Los ${lista.length} dispositivos tendrán que volver a poner la Clave de Recepción.`));
+        sec.appendChild(todos);
+      }
     };
     // Permisos: lo que pide la Clave de Dirección y esta persona puede hacer
     // con su PIN. Solo aquí (con la Clave de Dirección) se dan o se quitan.
@@ -2221,6 +2393,11 @@
 
   // ---------- Arranque ----------
   $("entrarSeguir").addEventListener("click", seguirConClave);
+  $("entrarNombreDispositivo").addEventListener("keydown", (e) => e.key === "Enter" && seguirConClave());
+  $("entrarOlvidarDispositivo").addEventListener("click", () => {
+    guardarDispositivo(null);
+    mostrarEntrar("Este dispositivo ya no está recordado.");
+  });
   $("entrarClave").addEventListener("keydown", (e) => e.key === "Enter" && seguirConClave());
   $("entrarOtraPersona").addEventListener("click", () => {
     $("entrarPasoPin").hidden = true;
