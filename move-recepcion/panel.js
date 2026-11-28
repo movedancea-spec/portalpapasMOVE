@@ -888,12 +888,18 @@
         const confirmaciones = [];
         entradas.forEach(({ c, el, original, nivel: n }, campo) => {
           const v = el.valor();
-          if (JSON.stringify(v) === JSON.stringify(original)) return;
+          const vacio = v === "" || v === null || (Array.isArray(v) && !v.length) || v === false;
+          // Al crear se manda todo lo que tenga valor (también lo que ya venía
+          // llenado, como la alumna de un pago desde su ficha); al editar, solo
+          // lo que cambió.
+          if (creando ? vacio : JSON.stringify(v) === JSON.stringify(original)) return;
           if (c.tipo === "secreto" && v === "") return;
           cambios[campo] = v;
           if (!creando) antes[campo] = reg.campos[campo] ?? "";
           if (n === "direccion") pideDireccion = true;
-          if (c.confirmar) confirmaciones.push(c);
+          // La confirmación es por CAMBIAR algo que ya existía (el estado de una
+          // alumna); al crear no se pregunta.
+          if (c.confirmar && !creando) confirmaciones.push(c);
         });
         if (!Object.keys(cambios).length) return creando ? avisar("Llena los datos.") : pintarLectura();
         for (const c of confirmaciones) {
