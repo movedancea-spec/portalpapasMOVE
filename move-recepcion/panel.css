@@ -145,3 +145,39 @@ tr:last-child td{ border-bottom:0; }
   .inferior .ico{ font-size:20px; } .inferior .activo{ color:var(--rosa); }
 }
 @media (max-width: 380px){ .tarjetas{ grid-template-columns:1fr; } }
+
+/* ===== Fase 1 ===== */
+.c-verde{ background:rgba(46,182,125,.14); color:#1f7a4f; } .c-gris{ background:#f1f1f1; color:#666; } .c-naranja{ background:rgba(255,159,28,.16); color:#9a5c00; } .c-rojo{ background:rgba(224,36,94,.12); color:#b3134a; }
+.chip-mini{ font-size:10.5px; padding:1px 7px; margin-left:6px; vertical-align:middle; }
+.t-aviso .t-num{ color:var(--naranja); }
+.campo-corto{ width:auto; min-width:120px; max-width:220px; }
+.filtro-check{ display:flex; align-items:center; gap:6px; font-size:13.5px; color:#555; background:#fff; border:2px solid var(--borde); border-radius:14px; padding:9px 12px; }
+.enlace{ color:var(--rosa); font-weight:700; text-decoration:none; overflow-wrap:anywhere; }
+.aviso-campo{ font-size:12.5px; color:#9a5c00; }
+.casillas{ display:flex; flex-wrap:wrap; gap:6px 14px; }
+.casilla{ font-size:14px; display:flex; align-items:center; gap:4px; }
+.vinculo{ display:flex; flex-direction:column; gap:6px; }
+.vinculo-chips{ display:flex; flex-wrap:wrap; gap:6px; }
+.vinculo-chip{ display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+.vinculo-chip button{ border:0; background:none; color:#c2257a; font-weight:800; }
+.vinculo-opciones{ display:flex; flex-direction:column; border:2px solid var(--borde); border-radius:12px; overflow:hidden; }
+.vinculo-opciones:empty{ display:none; }
+.vinculo-opcion{ display:flex; justify-content:space-between; gap:8px; text-align:left; background:#fff; border:0; border-bottom:1px solid #fbe9f2; padding:9px 12px; font-size:14px; }
+.vinculo-opcion:hover{ background:#fff0f7; }
+.vinculo-opcion small{ color:var(--suave); }
+.adjuntos{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.btn-chico{ padding:7px 12px; font-size:13px; }
+.subir{ cursor:pointer; }
+.secreto{ display:flex; gap:10px; align-items:center; }
+.confirmar-linea{ font-size:14px; margin-bottom:6px; }
+.resumen-alumna{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:12px; }
+.caja{ background:#fff; border:2px solid var(--borde); border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.caja b{ font-size:20px; overflow-wrap:anywhere; } .caja small{ color:var(--suave); font-size:12px; }
+.texto-verde{ color:var(--verde); } .texto-naranja{ color:var(--naranja); }
+.hermanas{ margin:0 0 12px; font-size:14px; }
+.pest{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.pest button{ padding:8px 14px; border-radius:99px; background:#fff; border:2px solid var(--borde); font-size:13px; font-weight:700; color:#666; }
+.pest button.activo{ background:var(--rosa); border-color:var(--rosa); color:#fff; }
+.fila-movil .arriba{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+@media (max-width: 820px){ .resumen-alumna{ grid-template-columns:1fr 1fr; } .campo-corto{ max-width:none; flex:1; } }
+.ficha-campo .chip{ align-self:flex-start; }

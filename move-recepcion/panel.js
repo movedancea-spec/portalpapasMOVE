@@ -1,10 +1,12 @@
 // ==========================================
-// MOVE RECEPCIÓN — panel (Fase 0, 2026-11-27)
+// MOVE RECEPCIÓN — panel (Fase 0, 2026-11-27; Fase 1 ALUMNAS y PAGOS, 2026-11-28)
 // Todo pasa por el Worker portalalumnas (acciones mr*): esta página nunca ve
 // Airtable ni sus IDs de tabla. Qué secciones y campos existen lo manda el
 // Worker al entrar (catálogo); una sección del menú que todavía no está en el
 // catálogo se ve como «Llega en la Fase N». Nada de alert/confirm: todo va en
-// la ventana propia (#modal).
+// la ventana propia (#modal). Quién edita cada campo de CADA registro lo
+// manda el Worker (registro.niveles); la página solo lo muestra, y el Worker
+// lo vuelve a revisar al guardar.
 // ==========================================
 (function () {
   "use strict";
@@ -164,7 +166,13 @@
   // ---------- Formato de valores ----------
   const FECHA_GT = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", day: "numeric", month: "short", year: "numeric" });
   const FECHA_HORA_GT = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
-  function formatear(campo, v) {
+  const quetzales = (n) => "Q" + Number(n || 0).toLocaleString("es-GT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nombreOpcion = (x) => (x && typeof x === "object" ? x.name || "" : String(x ?? ""));
+  // nombres: { id: nombre } que manda el Worker para los vínculos.
+  // calc: lo que calcula el Worker (edad, mora); nunca se guarda.
+  function formatear(campo, v, nombres = {}, calc = {}) {
+    if (campo.calculado === "edad" && calc.edad !== null && calc.edad !== undefined) return `${calc.edad} años (calculada)`;
+    if (campo.calculado === "mora" && calc.mora) return `${quetzales(calc.mensualidad)} + ${quetzales(calc.mora)} de mora = ${quetzales(calc.total)}`;
     if (v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length)) return "—";
     switch (campo.tipo) {
       case "fecha": {
@@ -174,27 +182,36 @@
       case "fechaHora":
         return FECHA_HORA_GT.format(new Date(v));
       case "moneda":
-        return "Q" + Number(v).toLocaleString("es-GT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return quetzales(Array.isArray(v) ? v[0] : v);
+      case "numero":
+        return String(Array.isArray(v) ? v[0] : v);
       case "casilla":
         return v === true ? "Sí" : "No";
       case "opcion":
-        return typeof v === "object" ? v.name || "" : String(v);
+        return nombreOpcion(v);
       case "opciones":
-        return (Array.isArray(v) ? v : [v]).map((x) => (typeof x === "object" ? x.name : x)).join(", ");
+        return (Array.isArray(v) ? v : [v]).map(nombreOpcion).join(", ");
       case "vinculo":
-        return (Array.isArray(v) ? v.length : 1) + " vinculado(s)";
+        return (Array.isArray(v) ? v : [v]).map((id) => nombres[id] || "…").join(", ");
       case "adjuntos":
         return (Array.isArray(v) ? v.length : 0) + " archivo(s)";
+      case "secreto":
+        return v ? "••••••" : "—";
       default:
-        return String(v);
+        return Array.isArray(v) ? v.map(nombreOpcion).join(", ") : String(v);
     }
   }
   const valorEditable = (campo, v) => {
     if (v === null || v === undefined) return campo.tipo === "casilla" ? false : campo.tipo === "opciones" || campo.tipo === "vinculo" ? [] : "";
-    if (campo.tipo === "opcion") return typeof v === "object" ? v.name || "" : v;
-    if (campo.tipo === "opciones") return (Array.isArray(v) ? v : []).map((x) => (typeof x === "object" ? x.name : x));
+    if (campo.tipo === "opcion") return nombreOpcion(v);
+    if (campo.tipo === "opciones") return (Array.isArray(v) ? v : []).map(nombreOpcion);
+    if (campo.tipo === "secreto") return "";
     return v;
   };
+  const CHIP_ESTADO = { PAGADO: "c-verde", ACTIVA: "c-verde", PENDIENTE: "c-gris", "EN REVISION": "c-naranja", INACTIVA: "c-gris", ANULADO: "c-gris", AUSENTE: "c-gris" };
+  function chip(texto, clase) {
+    return crear("span", "chip " + (clase || CHIP_ESTADO[texto] || ""), texto);
+  }
 
   // ---------- Entrar ----------
   let claveEntrada = "";
@@ -378,19 +395,24 @@
   function enrutar() {
     if (!sesion) return;
     $("avisoNuevo").hidden = true;
-    const partes = (location.hash || "#inicio").slice(1).split("/");
+    const [ruta, consulta = ""] = (location.hash || "#inicio").slice(1).split("?");
+    const partes = ruta.split("/");
+    const params = new URLSearchParams(consulta);
     const vista = $("vista");
     vista.innerHTML = "";
     window.scrollTo({ top: 0 });
-    vistaActual = { tipo: partes[0], modulo: partes[1] || "", editando: false };
+    vistaActual = { tipo: partes[0], modulo: partes[1] || "", editando: false, escucha: [partes[1] || ""] };
     if (partes[0] === "inicio") return verInicio(vista);
     if (partes[0] === "ajustes-inicio") return verOrdenarInicio(vista);
     if (partes[0] === "personas") return verPersonas(vista);
-    if (partes[0] === "alumna") return verAlumnaPronto(vista, partes[1]);
+    if (partes[0] === "alumna" && modulos.has("alumnas")) return verFichaAlumna(vista, partes[1]);
     if (partes[0] === "m" && modulos.has(partes[1])) {
+      const m = modulos.get(partes[1]);
       const item = MENU.find((i) => i.modulo === partes[1]);
       marcarMenu(item ? item.id : "");
-      return partes[2] ? verFicha(vista, modulos.get(partes[1]), partes[2]) : verLista(vista, modulos.get(partes[1]));
+      if (partes[2] === "nuevo") return verNuevo(vista, m, params);
+      if (partes[2] && m.id === "alumnas") return verFichaAlumna(vista, partes[2]);
+      return partes[2] ? verFicha(vista, m, partes[2]) : verLista(vista, m);
     }
     const item = MENU.find((i) => i.id === partes[1]) || MENU.find((i) => i.modulo === partes[1]);
     return verPronto(vista, item);
@@ -420,14 +442,6 @@
     vista.appendChild(v);
   }
 
-  function verAlumnaPronto(vista, id) {
-    marcarMenu("alumnas");
-    encabezado(vista, "👧 Ficha de alumna", "", { texto: "Inicio", ruta: "#inicio" });
-    const v = crear("div", "vacio");
-    v.appendChild(crear("p", "", "La ficha de alumna (con sus pagos, abonos, asistencias y uniformes) llega en la Fase 1."));
-    vista.appendChild(v);
-  }
-
   // ---------- Inicio ----------
   async function verInicio(vista) {
     marcarMenu("inicio");
@@ -451,32 +465,33 @@
       const def = porId.get(id);
       if (!def) return;
       const destino = MENU.find((i) => i.id === DESTINO_TARJETA[id]);
-      const a = crear("a", "tarjeta" + (def.fase > 0 ? " pronto" : ""));
+      const a = crear("a", "tarjeta");
       a.href = destino ? rutaDe(destino) : "#inicio";
       if (destino && destino.externo) {
         a.target = "_blank";
         a.rel = "noopener";
       }
       a.appendChild(crear("span", "t-tit", `${def.icono} ${def.titulo}`));
-      if (def.fase > 0) {
-        a.appendChild(crear("span", "t-num", `Llega en la Fase ${def.fase}`));
-      } else {
-        a.appendChild(crear("span", "t-num", "…"));
-      }
+      a.appendChild(crear("span", "t-num", "…"));
       grid.appendChild(a);
       nodos.set(id, a);
     });
     if (!nodos.size) grid.appendChild(crear("div", "vacio", "No hay tarjetas visibles. Tócale a «Ordenar tarjetas»."));
+    let d = {};
     try {
-      const d = await api("mrInicioDatos");
-      if (vistaActual.tipo !== "inicio") return;
-      pintarTarjetaAsistencias(nodos.get("asistencias"), d.asistencias);
-      pintarTarjetaCumpleanos(nodos.get("cumpleanos"), d.cumpleanos);
+      d = await api("mrInicioDatos");
     } catch (e) {
-      nodos.forEach((n, id) => {
-        if ((porId.get(id) || {}).fase === 0) n.querySelector(".t-num").textContent = "No disponible";
-      });
+      d = {};
     }
+    if (vistaActual.tipo !== "inicio") return;
+    const pintores = { asistencias: pintarTarjetaAsistencias, cumpleanos: pintarTarjetaCumpleanos, mensualidades: pintarTarjetaMensualidades, pagosLink: pintarTarjetaPagosLink, mensajesMaestras: pintarTarjetaMensajes };
+    nodos.forEach((a, id) => {
+      const def = porId.get(id);
+      if (pintores[id] && d[id] !== undefined && d[id] !== null) return pintores[id](a, d[id]);
+      if (pintores[id]) return reemplazarCuerpo(a, [crear("span", "t-num", "—"), crear("span", "t-det", "No se pudo leer. Intenta en un momento.")]);
+      a.classList.add("pronto");
+      a.querySelector(".t-num").textContent = `Llega en la Fase ${def.fase}`;
+    });
   }
 
   function reemplazarCuerpo(a, partes) {
@@ -486,10 +501,18 @@
     a.appendChild(tit);
     partes.forEach((p) => a.appendChild(p));
   }
+  function miniLista(filas) {
+    const lista = crear("div", "mini-lista");
+    filas.forEach(([izq, der]) => {
+      const s = crear("span");
+      s.appendChild(document.createTextNode(izq));
+      if (der !== undefined) s.appendChild(crear("em", "", der));
+      lista.appendChild(s);
+    });
+    return lista;
+  }
 
   function pintarTarjetaAsistencias(a, d) {
-    if (!a) return;
-    if (!d) return reemplazarCuerpo(a, [crear("span", "t-num", "—"), crear("span", "t-det", "No se pudo leer la asistencia.")]);
     a.classList.add("t-ok");
     const barra = crear("div", "barra-prog");
     const i = crear("i");
@@ -499,21 +522,43 @@
   }
 
   function pintarTarjetaCumpleanos(a, d) {
-    if (!a) return;
     const num = crear("span", "t-num", String(d.hoy.length));
-    num.appendChild(crear("small", "", " hoy"));
-    num.lastChild.style.cssText = "font-size:14px;color:#888;font-weight:600";
-    const lista = crear("div", "mini-lista");
+    const sm = crear("small", "", " hoy");
+    sm.style.cssText = "font-size:14px;color:#888;font-weight:600";
+    num.appendChild(sm);
     const dias = ["hoy", "mañana", "en 2 días", "en 3 días", "en 4 días", "en 5 días", "en 6 días"];
-    d.semana.slice(0, 4).forEach((c) => {
-      const s = crear("span");
-      s.appendChild(document.createTextNode(c.nombre));
-      s.appendChild(crear("em", "", c.enDias === 0 && c.cumple ? `${c.cumple} años` : dias[c.enDias]));
-      lista.appendChild(s);
-    });
-    if (d.semana.length > 4) lista.appendChild(crear("span", "", `y ${d.semana.length - 4} más esta semana`));
-    if (!d.semana.length) lista.appendChild(crear("span", "", "Nadie cumple esta semana."));
-    reemplazarCuerpo(a, [num, lista]);
+    const filas = d.semana.slice(0, 4).map((c) => [c.nombre, c.enDias === 0 && c.cumple ? `${c.cumple} años` : dias[c.enDias]]);
+    if (d.semana.length > 4) filas.push([`y ${d.semana.length - 4} más esta semana`]);
+    if (!d.semana.length) filas.push(["Nadie cumple esta semana."]);
+    reemplazarCuerpo(a, [num, miniLista(filas)]);
+  }
+
+  function pintarTarjetaMensualidades(a, d) {
+    if (d.conMora) a.classList.add("t-aviso");
+    a.href = "#m/pagos";
+    reemplazarCuerpo(a, [
+      crear("span", "t-num", String(d.pendientes)),
+      crear("span", "t-det", `pendientes de ${d.mes}`),
+      miniLista([["Con mora (todas)", String(d.conMora)]]),
+      crear("span", "t-ir", "Ver pendientes →"),
+    ]);
+  }
+
+  function pintarTarjetaPagosLink(a, d) {
+    reemplazarCuerpo(a, [
+      crear("span", "t-num", String(d.total)),
+      miniLista(d.ultimos.map((p) => [p.nombre, p.fecha ? FECHA_HORA_GT.format(new Date(p.fecha)).split(",").slice(-1)[0].trim() : ""])),
+      crear("span", "t-ir", "Ver mensualidades →"),
+    ]);
+  }
+
+  function pintarTarjetaMensajes(a, d) {
+    if (d.sinContestar) a.classList.add("t-aviso");
+    reemplazarCuerpo(a, [
+      crear("span", "t-num", String(d.sinContestar)),
+      crear("span", "t-det", d.sinContestar ? `De: ${d.grupos.join(", ")}` : "Todo contestado hoy."),
+      crear("span", "t-ir", "Abrir la Recepción de siempre ↗"),
+    ]);
   }
 
   // ---------- Ordenar el inicio ----------
@@ -579,12 +624,63 @@
 
   // ---------- Listas ----------
   async function verLista(vista, m) {
-    encabezado(vista, `${m.icono} ${m.nombre}`, "");
+    const fila = encabezado(vista, `${m.icono} ${m.nombre}`, "");
+    if (m.crear) {
+      const nuevo = crear("a", "btn btn-rosa", m.id === "alumnas" ? "➕ Nueva alumna" : m.id === "pagos" ? "➕ Nuevo pago" : "➕ Nuevo");
+      nuevo.href = `#m/${m.id}/nuevo`;
+      fila.appendChild(nuevo);
+    }
     const filtros = crear("div", "filtros");
     const buscar = crear("input", "campo");
     buscar.type = "search";
     buscar.placeholder = "Buscar…";
     filtros.appendChild(buscar);
+    const elegidos = {};
+    (m.filtros || []).forEach((f) => {
+      if (f.tipo === "mora") {
+        const l = crear("label", "filtro-check");
+        const chk = crear("input");
+        chk.type = "checkbox";
+        chk.addEventListener("change", () => {
+          elegidos[f.campo] = chk.checked ? "si" : "";
+          cargar(true);
+        });
+        l.appendChild(chk);
+        l.appendChild(document.createTextNode(" " + f.etiqueta));
+        filtros.appendChild(l);
+        return;
+      }
+      if (f.tipo === "anio") {
+        const i = crear("input", "campo campo-corto");
+        i.inputMode = "numeric";
+        i.maxLength = 4;
+        i.placeholder = f.etiqueta;
+        i.setAttribute("aria-label", f.etiqueta);
+        i.addEventListener("change", () => {
+          elegidos[f.campo] = /^\d{4}$/.test(i.value.trim()) ? i.value.trim() : "";
+          cargar(true);
+        });
+        filtros.appendChild(i);
+        return;
+      }
+      const s = crear("select", "campo campo-corto");
+      s.setAttribute("aria-label", f.etiqueta);
+      const todos = crear("option", "", `${f.etiqueta}: todos`);
+      todos.value = "";
+      s.appendChild(todos);
+      f.opciones.forEach((o) => {
+        const op = crear("option", "", o);
+        op.value = o;
+        s.appendChild(op);
+      });
+      s.value = f.porDefecto || "";
+      elegidos[f.campo] = s.value;
+      s.addEventListener("change", () => {
+        elegidos[f.campo] = s.value;
+        cargar(true);
+      });
+      filtros.appendChild(s);
+    });
     vista.appendChild(filtros);
     const columnas = m.campos.filter((c) => c.enLista);
     const tabla = crear("table");
@@ -605,12 +701,22 @@
     let cursor = "";
     let pedido = 0;
 
+    const celda = (c, reg, nombres) => {
+      const v = reg.campos[c.campo];
+      if (c.tipo === "opcion" && v) return chip(nombreOpcion(v));
+      if (c.calculado === "mora" && reg.calc && reg.calc.mora) {
+        const s = crear("span", "", quetzales(reg.calc.total));
+        s.appendChild(crear("span", "chip c-rojo chip-mini", "mora"));
+        return s;
+      }
+      return document.createTextNode(formatear(c, v, nombres, reg.calc || {}));
+    };
     const cargar = async (desdeCero) => {
       const n = ++pedido;
       if (desdeCero) cursor = "";
       estado.textContent = "Cargando…";
       try {
-        const r = await api("mrLista", { modulo: m.id, buscar: buscar.value.trim(), cursor });
+        const r = await api("mrLista", { modulo: m.id, buscar: buscar.value.trim(), filtros: elegidos, cursor });
         if (n !== pedido) return;
         if (desdeCero) {
           tbody.innerHTML = "";
@@ -619,13 +725,21 @@
         r.registros.forEach((reg) => {
           const ir = () => (location.hash = `#m/${m.id}/${reg.id}`);
           const tr = crear("tr");
-          columnas.forEach((c) => tr.appendChild(crear("td", "", formatear(c, reg.campos[c.campo]))));
+          columnas.forEach((c) => {
+            const td = crear("td");
+            td.appendChild(celda(c, reg, r.nombres));
+            tr.appendChild(td);
+          });
           tr.addEventListener("click", ir);
           tbody.appendChild(tr);
           const fm = crear("button", "fila-movil");
           fm.type = "button";
-          fm.appendChild(crear("b", "", formatear(columnas[0] || {}, reg.campos[(columnas[0] || {}).campo])));
-          fm.appendChild(crear("small", "", columnas.slice(1).map((c) => formatear(c, reg.campos[c.campo])).filter((x) => x !== "—").join(" · ")));
+          const arriba = crear("div", "arriba");
+          arriba.appendChild(crear("b", "", formatear(columnas[0], reg.campos[columnas[0].campo], r.nombres, reg.calc)));
+          const conEstado = columnas.find((c) => c.campo === "ESTADO");
+          if (conEstado && reg.campos.ESTADO) arriba.appendChild(chip(nombreOpcion(reg.campos.ESTADO)));
+          fm.appendChild(arriba);
+          fm.appendChild(crear("small", "", columnas.slice(1).filter((c) => c.campo !== "ESTADO").map((c) => formatear(c, reg.campos[c.campo], r.nombres, reg.calc || {})).filter((x) => x !== "—").join(" · ")));
           fm.addEventListener("click", ir);
           movil.appendChild(fm);
         });
@@ -651,39 +765,79 @@
     await cargar(true);
   }
 
-  // ---------- Ficha ----------
-  async function verFicha(vista, m, id) {
-    const fila = encabezado(vista, `${m.icono} ${m.nombre}`, "", { texto: m.nombre, ruta: `#m/${m.id}` });
-    const caja = crear("div", "ficha");
-    caja.appendChild(crear("p", "sub", "Cargando…"));
-    vista.appendChild(caja);
-    let registro;
-    try {
-      registro = (await api("mrRegistro", { modulo: m.id, id })).registro;
-    } catch (e) {
-      caja.innerHTML = "";
-      caja.appendChild(crear("p", "mensaje error", e.message));
-      return;
-    }
+  // ---------- Ficha (ver, editar, crear) ----------
+  // Pinta la ficha de un registro dentro de "caja". registro trae campos,
+  // niveles (quién edita cada campo en ESTE registro), calc y los nombres.
+  function pintarFicha(caja, m, estado, opciones = {}) {
+    const { alGuardar, creando = false, prellenado = {} } = opciones;
+    const nivel = (c) => (creando ? m.nivelesAlCrear[c.campo] : (estado.registro.niveles || {})[c.campo]) || "no";
+
     const pintarLectura = () => {
       vistaActual.editando = false;
       caja.innerHTML = "";
-      fila.querySelector("h1").textContent = formatear(m.campos.find((c) => c.campo === m.titulo) || {}, registro.campos[m.titulo]);
+      const reg = estado.registro;
       m.campos.forEach((c) => {
+        if (c.campo === m.titulo) return; // ya es el título de la ficha
         const d = crear("div", "ficha-campo");
         const et = crear("span", "etiqueta", c.etiqueta);
-        if (c.editar === "no") et.appendChild(crear("span", "candado", "  🔒 solo lectura"));
-        if (c.editar === "direccion") et.appendChild(crear("span", "candado", "  🔐 con Clave de Dirección"));
+        const n = nivel(c);
+        if (n === "no") et.appendChild(crear("span", "candado", "  🔒"));
+        if (n === "direccion") et.appendChild(crear("span", "candado", "  🔐 con Clave de Dirección"));
         d.appendChild(et);
-        d.appendChild(crear("span", "valor", formatear(c, registro.campos[c.campo])));
+        const v = reg.campos[c.campo];
+        if (c.tipo === "url" && v) {
+          const a = crear("a", "valor enlace", v);
+          a.href = v;
+          a.target = "_blank";
+          a.rel = "noopener";
+          d.appendChild(a);
+        } else if (c.tipo === "adjuntos") {
+          d.appendChild(cajaAdjuntos(m, c, reg, n !== "no"));
+        } else if (c.tipo === "secreto") {
+          d.appendChild(cajaSecreto(m, c, reg));
+        } else if (c.tipo === "vinculo" && c.vinculo === "alumnas" && Array.isArray(v) && v.length) {
+          const s = crear("span", "valor");
+          v.forEach((id, i) => {
+            const a = crear("a", "enlace", estado.nombres[id] || "Alumna");
+            a.href = `#alumna/${id}`;
+            s.appendChild(a);
+            if (i < v.length - 1) s.appendChild(document.createTextNode(", "));
+          });
+          d.appendChild(s);
+        } else if (c.tipo === "opcion" && v) {
+          d.appendChild(chip(nombreOpcion(v)));
+        } else {
+          d.appendChild(crear("span", "valor", formatear(c, v, estado.nombres, reg.calc || {})));
+        }
+        if (c.ayuda) d.appendChild(crear("span", "ayuda", c.ayuda));
         caja.appendChild(d);
       });
       const botones = crear("div", "ficha-botones");
-      if (m.campos.some((c) => c.editar !== "no" && c.tipo !== "vinculo" && c.tipo !== "adjuntos")) {
+      if (m.campos.some((c) => nivel(c) !== "no" && c.tipo !== "adjuntos")) {
         const e = crear("button", "btn btn-borde", "✏️ Editar");
         e.type = "button";
-        e.addEventListener("click", pintarEdicion);
+        e.addEventListener("click", () => pintarEdicion());
         botones.appendChild(e);
+      }
+      if (m.id === "pagos" && nombreOpcion(reg.campos.ESTADO) !== "PAGADO" && !reg.campos.LINK_PAGO) {
+        const g = crear("button", "btn btn-rosa", "💳 Generar link de pago");
+        g.type = "button";
+        g.addEventListener("click", async () => {
+          g.disabled = true;
+          g.textContent = "Generando… (unos segundos)";
+          try {
+            const r = await api("mrGenerarLink", { id: reg.id });
+            estado.registro = r.registros[0];
+            Object.assign(estado.nombres, r.nombres);
+            avisar(r.generando ? "El link se está generando; actualiza en unos segundos." : "✅ Link de pago listo.");
+            pintarLectura();
+          } catch (e) {
+            avisar(e.message);
+            g.disabled = false;
+            g.textContent = "💳 Generar link de pago";
+          }
+        });
+        botones.appendChild(g);
       }
       if (m.borrar) {
         const b = crear("button", "btn btn-peligro", "🗑 Borrar");
@@ -697,47 +851,32 @@
     const pintarEdicion = () => {
       vistaActual.editando = true;
       caja.innerHTML = "";
+      const reg = estado.registro;
       const entradas = new Map();
       m.campos.forEach((c) => {
+        if (c.campo === m.titulo && m.id === "pagos") return;
+        const n = nivel(c);
         const d = crear("div", "ficha-campo");
-        d.appendChild(crear("label", "etiqueta", c.etiqueta + (c.editar === "direccion" ? " 🔐" : "")));
-        const original = valorEditable(c, registro.campos[c.campo]);
-        if (c.editar === "no" || c.tipo === "vinculo" || c.tipo === "adjuntos") {
-          d.appendChild(crear("span", "valor", formatear(c, registro.campos[c.campo])));
+        d.appendChild(crear("label", "etiqueta", c.etiqueta + (n === "direccion" ? " 🔐" : "") + (creando && (m.obligatorios || []).includes(c.campo) ? " *" : "")));
+        const original = creando ? valorEditable(c, prellenado[c.campo]) : valorEditable(c, reg.campos[c.campo]);
+        if (n === "no" || c.tipo === "adjuntos") {
+          if (creando) return; // al crear solo se ve lo que se llena
+          d.appendChild(crear("span", "valor", formatear(c, reg.campos[c.campo], estado.nombres, reg.calc || {})));
         } else {
-          let el;
-          if (c.tipo === "textoLargo") el = crear("textarea", "campo");
-          else if (c.tipo === "opcion") {
-            el = crear("select", "campo");
-            ["", ...(c.opciones || [])].forEach((o) => {
-              const op = crear("option", "", o || "—");
-              op.value = o;
-              el.appendChild(op);
-            });
-          } else if (c.tipo === "casilla") {
-            el = crear("input");
-            el.type = "checkbox";
-          } else {
-            el = crear("input", "campo");
-            el.type = { numero: "number", moneda: "number", fecha: "date", correo: "email", telefono: "tel", url: "url", fechaHora: "datetime-local" }[c.tipo] || "text";
-            if (c.tipo === "moneda") el.step = "0.01";
-          }
-          if (c.tipo === "casilla") el.checked = original === true;
-          else if (c.tipo === "opciones") el.value = original.join(", ");
-          else if (c.tipo === "fechaHora" && original) el.value = new Date(original).toISOString().slice(0, 16);
-          else el.value = original;
-          entradas.set(c.campo, { c, el, original });
-          d.appendChild(el);
+          const el = editorDe(m, c, original, estado.nombres);
+          entradas.set(c.campo, { c, el, original, nivel: n });
+          d.appendChild(el.nodo);
+          if (c.aviso) d.appendChild(crear("span", "aviso-campo", "⚠️ " + c.aviso));
         }
         caja.appendChild(d);
       });
       const msg = crear("p", "mensaje");
       const botones = crear("div", "ficha-botones");
-      const g = crear("button", "btn btn-rosa", "Guardar");
+      const g = crear("button", "btn btn-rosa", creando ? "Crear" : "Guardar");
       g.type = "button";
       const x = crear("button", "btn btn-borde", "Cancelar");
       x.type = "button";
-      x.addEventListener("click", pintarLectura);
+      x.addEventListener("click", () => (creando ? history.back() : pintarLectura()));
       botones.appendChild(g);
       botones.appendChild(x);
       caja.appendChild(msg);
@@ -746,32 +885,43 @@
         const cambios = {};
         const antes = {};
         let pideDireccion = false;
-        entradas.forEach(({ c, el, original }, campo) => {
-          let v = c.tipo === "casilla" ? el.checked : el.value;
-          if (c.tipo === "opciones") v = el.value.split(",").map((s) => s.trim()).filter(Boolean);
-          if (c.tipo === "fechaHora" && v) v = new Date(v).toISOString();
+        const confirmaciones = [];
+        entradas.forEach(({ c, el, original, nivel: n }, campo) => {
+          const v = el.valor();
           if (JSON.stringify(v) === JSON.stringify(original)) return;
+          if (c.tipo === "secreto" && v === "") return;
           cambios[campo] = v;
-          antes[campo] = registro.campos[campo] ?? "";
-          if (c.editar === "direccion") pideDireccion = true;
+          if (!creando) antes[campo] = reg.campos[campo] ?? "";
+          if (n === "direccion") pideDireccion = true;
+          if (c.confirmar) confirmaciones.push(c);
         });
-        if (!Object.keys(cambios).length) return pintarLectura();
+        if (!Object.keys(cambios).length) return creando ? avisar("Llena los datos.") : pintarLectura();
+        for (const c of confirmaciones) {
+          const ok = await ventana({ titulo: `⚠️ Cambiar ${c.etiqueta.toLowerCase()}`, cuerpo: textoConSaltos(c.confirmar), aceptar: "Sí, cambiar" });
+          if (!ok) return;
+        }
         let claveDireccion;
         if (pideDireccion) {
           claveDireccion = await pedirClaveDireccion("Algunos de estos cambios piden la Clave de Dirección.");
           if (!claveDireccion) return;
         }
         g.disabled = true;
+        msg.className = "mensaje";
         msg.textContent = "Guardando…";
         try {
-          const r = await api("mrGuardar", { modulo: m.id, id: registro.id, cambios, antes, claveDireccion });
-          registro = r.registro;
-          avisar("✅ Guardado.");
+          const r = await api("mrGuardar", { modulo: m.id, id: creando ? undefined : reg.id, cambios, antes, claveDireccion });
+          estado.registro = r.registros[0];
+          Object.assign(estado.nombres, r.nombres);
+          avisar(creando ? "✅ Creado." : "✅ Guardado.");
+          if (alGuardar) return alGuardar(estado.registro);
           pintarLectura();
         } catch (e) {
           msg.textContent = e.message;
           msg.className = "mensaje error";
-          if (e.datos && e.datos.registro) registro = e.datos.registro;
+          if (e.datos && e.datos.registros) {
+            estado.registro = e.datos.registros[0];
+            Object.assign(estado.nombres, e.datos.nombres || {});
+          }
         } finally {
           g.disabled = false;
         }
@@ -782,19 +932,420 @@
       const claveDireccion = await pedirClaveDireccion("Borrar no se puede deshacer. Escribe la Clave de Dirección para confirmar.");
       if (!claveDireccion) return;
       try {
-        await api("mrBorrar", { modulo: m.id, id: registro.id, claveDireccion });
+        await api("mrBorrar", { modulo: m.id, id: estado.registro.id, claveDireccion });
         avisar("🗑 Borrado.");
         location.hash = `#m/${m.id}`;
       } catch (e) {
         avisar(e.message);
       }
     };
+    if (creando) pintarEdicion();
+    else pintarLectura();
+    return { pintarLectura };
+  }
+
+  function textoConSaltos(texto) {
+    const d = crear("div");
+    String(texto).split("\n").forEach((l) => d.appendChild(crear("p", "confirmar-linea", l)));
+    return d;
+  }
+
+  // Editor de un campo según su tipo. Devuelve { nodo, valor() }.
+  function editorDe(m, c, original, nombres) {
+    if (c.tipo === "casilla") {
+      const el = crear("input");
+      el.type = "checkbox";
+      el.checked = original === true;
+      return { nodo: el, valor: () => el.checked };
+    }
+    if (c.tipo === "opcion") {
+      const el = crear("select", "campo");
+      ["", ...(c.opciones || [])].forEach((o) => {
+        const op = crear("option", "", o || "—");
+        op.value = o;
+        el.appendChild(op);
+      });
+      el.value = original;
+      return { nodo: el, valor: () => el.value };
+    }
+    if (c.tipo === "opciones") {
+      const caja = crear("div", "casillas");
+      const marcadas = new Set(original);
+      (c.opciones || []).forEach((o) => {
+        const l = crear("label", "casilla");
+        const chk = crear("input");
+        chk.type = "checkbox";
+        chk.value = o;
+        chk.checked = marcadas.has(o);
+        l.appendChild(chk);
+        l.appendChild(document.createTextNode(" " + o));
+        caja.appendChild(l);
+      });
+      return { nodo: caja, valor: () => [...caja.querySelectorAll("input:checked")].map((x) => x.value) };
+    }
+    if (c.tipo === "vinculo") return editorVinculo(m, c, original, nombres);
+    if (c.tipo === "textoLargo") {
+      const el = crear("textarea", "campo");
+      el.value = original;
+      return { nodo: el, valor: () => el.value };
+    }
+    const el = crear("input", "campo");
+    el.type = { numero: "number", moneda: "number", fecha: "date", correo: "email", telefono: "tel", url: "url", fechaHora: "datetime-local", secreto: "password" }[c.tipo] || "text";
+    if (c.tipo === "moneda") el.step = "0.01";
+    if (c.tipo === "secreto") {
+      el.placeholder = "Escribe una nueva solo si la quieres cambiar";
+      el.autocomplete = "new-password";
+    }
+    if (c.tipo === "fechaHora" && original) el.value = new Date(original).toISOString().slice(0, 16);
+    else el.value = Array.isArray(original) ? original[0] ?? "" : original;
+    return {
+      nodo: el,
+      valor: () => (c.tipo === "fechaHora" && el.value ? new Date(el.value).toISOString() : c.tipo === "numero" || c.tipo === "moneda" ? (el.value === "" ? "" : Number(el.value)) : el.value),
+    };
+  }
+
+  // Vínculo: chips con nombre + buscador (las opciones las da el Worker).
+  function editorVinculo(m, c, original, nombres) {
+    const elegidos = [...original];
+    const caja = crear("div", "vinculo");
+    const chips = crear("div", "vinculo-chips");
+    const buscar = crear("input", "campo");
+    buscar.type = "search";
+    buscar.placeholder = c.vinculo === "alumnas" ? "Buscar alumna por nombre o código…" : "Buscar…";
+    const lista = crear("div", "vinculo-opciones");
+    const pintarChips = () => {
+      chips.innerHTML = "";
+      elegidos.forEach((id, i) => {
+        const ch = crear("span", "chip vinculo-chip", nombres[id] || "…");
+        const x = crear("button", "", "✕");
+        x.type = "button";
+        x.setAttribute("aria-label", "Quitar " + (nombres[id] || ""));
+        x.addEventListener("click", () => {
+          elegidos.splice(i, 1);
+          pintarChips();
+        });
+        ch.appendChild(x);
+        chips.appendChild(ch);
+      });
+    };
+    let t = null;
+    const pedir = async () => {
+      try {
+        const r = await api("mrOpcionesVinculo", { modulo: m.id, campo: c.campo, buscar: buscar.value.trim() });
+        lista.innerHTML = "";
+        r.opciones.slice(0, 12).forEach((o) => {
+          const b = crear("button", "vinculo-opcion");
+          b.type = "button";
+          b.appendChild(crear("span", "", o.nombre));
+          if (o.detalle) b.appendChild(crear("small", "", o.detalle));
+          b.addEventListener("click", () => {
+            nombres[o.id] = o.nombre;
+            if (c.uno) elegidos.splice(0, elegidos.length, o.id);
+            else if (!elegidos.includes(o.id)) elegidos.push(o.id);
+            pintarChips();
+            lista.innerHTML = "";
+            buscar.value = "";
+          });
+          lista.appendChild(b);
+        });
+        if (!r.opciones.length) lista.appendChild(crear("p", "ayuda", "Nada con ese nombre."));
+      } catch (e) {
+        lista.innerHTML = "";
+        lista.appendChild(crear("p", "ayuda", e.message));
+      }
+    };
+    buscar.addEventListener("input", () => {
+      clearTimeout(t);
+      t = setTimeout(pedir, 250);
+    });
+    buscar.addEventListener("focus", () => !lista.children.length && pedir());
+    caja.appendChild(chips);
+    caja.appendChild(buscar);
+    caja.appendChild(lista);
+    pintarChips();
+    return { nodo: caja, valor: () => [...elegidos] };
+  }
+
+  // Adjuntos: se ven por el Worker (la URL de Airtable nunca llega aquí).
+  function cajaAdjuntos(m, c, reg, puedeSubir) {
+    const caja = crear("div", "adjuntos");
+    const lista = Array.isArray(reg.campos[c.campo]) ? reg.campos[c.campo] : [];
+    if (!lista.length) caja.appendChild(crear("span", "valor", "—"));
+    lista.forEach((a, i) => {
+      const b = crear("button", "btn btn-borde btn-chico", `📎 ${a.filename || "archivo " + (i + 1)}`);
+      b.type = "button";
+      b.addEventListener("click", async () => {
+        const ventanaNueva = window.open("", "_blank");
+        try {
+          const res = await fetch(WORKER_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "mrAdjunto", token: sesion.token, modulo: m.id, id: reg.id, campo: c.campo, indice: i }) });
+          if (!res.ok || (res.headers.get("Content-Type") || "").includes("json")) throw new Error("No se pudo abrir el archivo.");
+          const url = URL.createObjectURL(await res.blob());
+          if (ventanaNueva) ventanaNueva.location = url;
+          else location.href = url;
+        } catch (e) {
+          if (ventanaNueva) ventanaNueva.close();
+          avisar(e.message);
+        }
+      });
+      caja.appendChild(b);
+    });
+    if (puedeSubir) {
+      const label = crear("label", "btn btn-rosa btn-chico subir");
+      const span = crear("span", "", "⬆️ Subir comprobante");
+      const input = crear("input");
+      input.type = "file";
+      input.accept = "image/*,.heic,.heif,.pdf,application/pdf";
+      input.hidden = true;
+      input.addEventListener("change", async () => {
+        const archivo = input.files && input.files[0];
+        input.value = "";
+        if (!archivo) return;
+        if (archivo.size > 5 * 1024 * 1024) return avisar("El archivo pesa más de 5 MB.");
+        if (c.aviso) {
+          const ok = await ventana({ titulo: "⚠️ Subir comprobante", cuerpo: c.aviso, aceptar: "Subir" });
+          if (!ok) return;
+        }
+        let claveDireccion;
+        if ((reg.niveles || {})[c.campo] === "direccion") {
+          claveDireccion = await pedirClaveDireccion("Este pago ya está PAGADO: subir un archivo pide la Clave de Dirección.");
+          if (!claveDireccion) return;
+        }
+        span.textContent = "Subiendo…";
+        try {
+          const base64 = await new Promise((resolve, reject) => {
+            const lector = new FileReader();
+            lector.onload = () => resolve(String(lector.result).split(",")[1] || "");
+            lector.onerror = () => reject(new Error("No se pudo leer el archivo."));
+            lector.readAsDataURL(archivo);
+          });
+          await api("mrSubirAdjunto", { modulo: m.id, id: reg.id, campo: c.campo, archivoBase64: base64, nombre: archivo.name, claveDireccion });
+          avisar("✅ Archivo subido.");
+          enrutar();
+        } catch (e) {
+          span.textContent = "⬆️ Subir comprobante";
+          avisar(e.message);
+        }
+      });
+      label.appendChild(span);
+      label.appendChild(input);
+      caja.appendChild(label);
+    }
+    return caja;
+  }
+
+  // Secreto (clave del portal): oculto; «Mostrar» pide la Clave de Dirección.
+  function cajaSecreto(m, c, reg) {
+    const caja = crear("div", "secreto");
+    const valor = crear("span", "valor", reg.campos[c.campo] ? "••••••" : "—");
+    caja.appendChild(valor);
+    if (reg.campos[c.campo]) {
+      const b = crear("button", "btn-enlace", "Mostrar (Dirección)");
+      b.type = "button";
+      b.addEventListener("click", async () => {
+        const claveDireccion = await pedirClaveDireccion("Ver la clave del portal queda anotado en el historial.");
+        if (!claveDireccion) return;
+        try {
+          const r = await api("mrVerSecreto", { modulo: m.id, id: reg.id, campo: c.campo, claveDireccion });
+          valor.textContent = r.valor;
+          b.remove();
+        } catch (e) {
+          avisar(e.message);
+        }
+      });
+      caja.appendChild(b);
+    }
+    return caja;
+  }
+
+  async function verFicha(vista, m, id) {
+    const fila = encabezado(vista, `${m.icono} ${m.nombre}`, "", { texto: m.nombre, ruta: `#m/${m.id}` });
+    const caja = crear("div", "ficha");
+    caja.appendChild(crear("p", "sub", "Cargando…"));
+    vista.appendChild(caja);
+    let estado;
+    try {
+      const r = await api("mrRegistro", { modulo: m.id, id });
+      estado = { registro: r.registros[0], nombres: r.nombres || {} };
+    } catch (e) {
+      caja.innerHTML = "";
+      caja.appendChild(crear("p", "mensaje error", e.message));
+      return;
+    }
+    const titulo = () => (fila.querySelector("h1").textContent = formatear(m.campos.find((c) => c.campo === m.titulo) || { tipo: "texto" }, estado.registro.campos[m.titulo], estado.nombres) || m.nombre);
+    titulo();
+    const ficha = pintarFicha(caja, m, estado);
     vistaActual.recargar = async () => {
       if (vistaActual.editando) return ($("avisoNuevo").hidden = false);
-      registro = (await api("mrRegistro", { modulo: m.id, id })).registro;
-      pintarLectura();
+      const r = await api("mrRegistro", { modulo: m.id, id });
+      estado.registro = r.registros[0];
+      Object.assign(estado.nombres, r.nombres);
+      titulo();
+      ficha.pintarLectura();
     };
-    pintarLectura();
+  }
+
+  function verNuevo(vista, m, params) {
+    encabezado(vista, m.id === "alumnas" ? "➕ Nueva alumna" : m.id === "pagos" ? "➕ Nuevo pago" : `➕ ${m.nombre}`, "Los campos con * son obligatorios.", { texto: m.nombre, ruta: `#m/${m.id}` });
+    const caja = crear("div", "ficha");
+    vista.appendChild(caja);
+    const prellenado = {};
+    const nombres = {};
+    // Desde la ficha de una alumna: el pago ya viene con ella.
+    const alumna = params.get("alumna");
+    if (m.id === "pagos" && /^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
+      prellenado.ALUMNA = [alumna];
+      nombres[alumna] = params.get("nombre") || "Alumna";
+      const hoy = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", year: "numeric" }).format(new Date());
+      prellenado["AÑO"] = hoy;
+      prellenado.ESTADO = "PENDIENTE";
+    }
+    if (m.id === "alumnas") prellenado.ESTADO = "ACTIVA";
+    pintarFicha(caja, m, { registro: { campos: {}, niveles: m.nivelesAlCrear }, nombres }, {
+      creando: true,
+      prellenado,
+      alGuardar: (reg) => (location.hash = m.id === "alumnas" ? `#alumna/${reg.id}` : `#m/${m.id}/${reg.id}`),
+    });
+  }
+
+  // ---------- Ficha de alumna (todo junto) ----------
+  async function verFichaAlumna(vista, id) {
+    marcarMenu("alumnas");
+    vistaActual.escucha = ["alumnas", "pagos"];
+    const m = modulos.get("alumnas");
+    const mP = modulos.get("pagos");
+    const fila = encabezado(vista, "👧 Alumna", "", { texto: "Alumnas", ruta: "#m/alumnas" });
+    const cuerpo = crear("div");
+    cuerpo.appendChild(crear("p", "sub", "Cargando…"));
+    vista.appendChild(cuerpo);
+    let d;
+    try {
+      d = await api("mrFichaAlumna", { id });
+    } catch (e) {
+      cuerpo.innerHTML = "";
+      cuerpo.appendChild(crear("p", "mensaje error", e.message));
+      return;
+    }
+    const a = d.alumna;
+    const nombre = a.campos["ALUMNA/O"] || "Alumna";
+    fila.querySelector("h1").textContent = nombre;
+    const sub = crear("p", "sub");
+    sub.appendChild(document.createTextNode(`Código ${a.campos["CODIGO MOVE"] || "—"} · `));
+    if (a.campos.ESTADO) sub.appendChild(chip(nombreOpcion(a.campos.ESTADO)));
+    fila.firstChild.appendChild(sub);
+    if (mP && mP.crear) {
+      const nuevo = crear("a", "btn btn-rosa", "➕ Registrar pago");
+      nuevo.href = `#m/pagos/nuevo?alumna=${a.id}&nombre=${encodeURIComponent(nombre)}`;
+      fila.appendChild(nuevo);
+    }
+    cuerpo.innerHTML = "";
+
+    // Resumen
+    const resumen = crear("div", "resumen-alumna");
+    const mesActual = d.pagos.find((p) => p.calc && nombreOpcion(p.campos.ESTADO) !== "PAGADO" && p.calc.mora);
+    const tarjeta = (titulo, valor, detalle, clase) => {
+      const c = crear("div", "caja");
+      c.appendChild(crear("small", "", titulo));
+      c.appendChild(crear("b", clase || "", valor));
+      if (detalle) c.appendChild(crear("small", "", detalle));
+      return c;
+    };
+    const pendientes = d.pagos.filter((p) => nombreOpcion(p.campos.ESTADO) === "PENDIENTE");
+    resumen.appendChild(tarjeta("Mensualidades pendientes", String(pendientes.length), mesActual ? "con mora" : pendientes.length ? "sin mora" : "al día", pendientes.length ? "texto-naranja" : "texto-verde"));
+    resumen.appendChild(tarjeta("Asistencias del mes", formatear({ tipo: "numero" }, a.campos["ASISTENCIAS MES"]), formatear({ tipo: "texto" }, a.campos["% ASISTENCIA"])));
+    resumen.appendChild(tarjeta("Edad", a.calc && a.calc.edad !== null && a.calc.edad !== undefined ? `${a.calc.edad} años` : formatear({ tipo: "texto" }, a.campos.EDAD), a.campos["CUMPLEAÑOS"] ? formatear({ tipo: "fecha" }, a.campos["CUMPLEAÑOS"]) : ""));
+    resumen.appendChild(tarjeta("Grupos", formatear({ tipo: "vinculo" }, a.campos["GRUPOS MOVE"], d.nombres), ""));
+    cuerpo.appendChild(resumen);
+
+    if (d.hermanas.length) {
+      const h = crear("p", "hermanas", "👭 Hermanas: ");
+      d.hermanas.forEach((x, i) => {
+        const l = crear("a", "enlace", x.nombre);
+        l.href = `#alumna/${x.id}`;
+        h.appendChild(l);
+        if (i < d.hermanas.length - 1) h.appendChild(document.createTextNode(", "));
+      });
+      cuerpo.appendChild(h);
+    }
+
+    // Pestañas
+    const pest = crear("div", "pest");
+    const contenido = crear("div");
+    const pestanas = [
+      { id: "pagos", texto: `💳 Mensualidades (${d.pagos.length})` },
+      { id: "datos", texto: "📝 Datos" },
+      { id: "especiales", texto: `🧾 Pagos especiales y abonos (${d.conteos.pagosEspeciales + d.conteos.abonos})`, fase: 3 },
+      { id: "asistencia", texto: `✅ Asistencia (${d.conteos.asistencias})`, fase: 4 },
+      { id: "uniformes", texto: `👕 Uniformes (${d.conteos.uniformes})`, fase: 6 },
+    ];
+    const abrir = (pid) => {
+      pest.querySelectorAll("button").forEach((b) => b.classList.toggle("activo", b.dataset.id === pid));
+      contenido.innerHTML = "";
+      const p = pestanas.find((x) => x.id === pid);
+      if (pid === "datos") {
+        const caja = crear("div", "ficha");
+        contenido.appendChild(caja);
+        pintarFicha(caja, m, { registro: a, nombres: d.nombres }, { alGuardar: () => enrutar() });
+      } else if (pid === "pagos") {
+        contenido.appendChild(listaPagosAlumna(mP, d));
+      } else {
+        const v = crear("div", "vacio");
+        v.appendChild(crear("p", "", `Esta parte de la ficha llega en la Fase ${p.fase}.`));
+        contenido.appendChild(v);
+      }
+    };
+    pestanas.forEach((p) => {
+      const b = crear("button", "", p.texto);
+      b.type = "button";
+      b.dataset.id = p.id;
+      b.addEventListener("click", () => abrir(p.id));
+      pest.appendChild(b);
+    });
+    cuerpo.appendChild(pest);
+    cuerpo.appendChild(contenido);
+    abrir("pagos");
+    vistaActual.recargar = () => (vistaActual.editando ? ($("avisoNuevo").hidden = false) : enrutar());
+  }
+
+  function listaPagosAlumna(mP, d) {
+    const caja = crear("div");
+    if (!d.pagos.length) {
+      caja.appendChild(crear("div", "vacio", "Esta alumna no tiene mensualidades registradas."));
+      return caja;
+    }
+    const col = ["MES", "AÑO", "ESTADO", "FORMA DE PAGO", "FECHA DE PAGO", "MENSUALIDAD"].map((n) => mP.campos.find((c) => c.campo === n)).filter(Boolean);
+    const tabla = crear("table");
+    const trh = crear("tr");
+    col.forEach((c) => trh.appendChild(crear("th", "", c.etiqueta)));
+    const thead = crear("thead");
+    thead.appendChild(trh);
+    tabla.appendChild(thead);
+    const tbody = crear("tbody");
+    const movil = crear("div", "lista-movil");
+    d.pagos.forEach((p) => {
+      const ir = () => (location.hash = `#m/pagos/${p.id}`);
+      const tr = crear("tr");
+      col.forEach((c) => {
+        const td = crear("td");
+        if (c.campo === "ESTADO" && p.campos.ESTADO) td.appendChild(chip(nombreOpcion(p.campos.ESTADO)));
+        else td.textContent = formatear(c, p.campos[c.campo], d.nombres, p.calc || {});
+        tr.appendChild(td);
+      });
+      tr.addEventListener("click", ir);
+      tbody.appendChild(tr);
+      const fm = crear("button", "fila-movil");
+      fm.type = "button";
+      const arriba = crear("div", "arriba");
+      arriba.appendChild(crear("b", "", `${formatear(col[0], p.campos.MES)} ${p.campos["AÑO"] || ""}`));
+      if (p.campos.ESTADO) arriba.appendChild(chip(nombreOpcion(p.campos.ESTADO)));
+      fm.appendChild(arriba);
+      fm.appendChild(crear("small", "", [formatear({ tipo: "opcion" }, p.campos["FORMA DE PAGO"]), formatear({ tipo: "fecha" }, p.campos["FECHA DE PAGO"]), formatear(col[5], p.campos.MENSUALIDAD, {}, p.calc || {})].filter((x) => x !== "—").join(" · ")));
+      fm.addEventListener("click", ir);
+      movil.appendChild(fm);
+    });
+    tabla.appendChild(tbody);
+    caja.appendChild(tabla);
+    caja.appendChild(movil);
+    return caja;
   }
 
   // ---------- Personas (Clave de Dirección) ----------
@@ -990,7 +1541,7 @@
       const nuevas = d.v || {};
       if (versiones) {
         const cambio = Object.keys(nuevas).filter((k) => nuevas[k] !== versiones[k]);
-        if (cambio.length && vistaActual.tipo === "m" && cambio.includes(vistaActual.modulo) && vistaActual.recargar) {
+        if (cambio.some((k) => (vistaActual.escucha || []).includes(k)) && vistaActual.recargar) {
           if (vistaActual.editando) $("avisoNuevo").hidden = false;
           else vistaActual.recargar();
         }
