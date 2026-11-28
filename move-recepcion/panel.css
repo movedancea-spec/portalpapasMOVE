@@ -208,3 +208,33 @@ tr:last-child td{ border-bottom:0; }
 .dispositivos h2{ font-size:18px; margin:0 0 4px; }
 /* ===== Fase 6 ===== */
 .relleno{ box-shadow:0 0 0 3px rgba(239,75,155,.35); transition:box-shadow .3s; }
+/* ===== Filtros como Airtable y edición en la celda ===== */
+.filtros-2{ align-items:center; }
+.rapidos{ display:flex; flex-wrap:wrap; gap:6px; }
+.chip-filtro{ border:1px solid var(--borde,#f6d3e6); background:#fff; border-radius:999px; padding:5px 12px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; color:var(--texto); }
+.chip-filtro.activo, .btn.activo{ background:var(--rosa,#ef4b9b); color:#fff; border-color:var(--rosa,#ef4b9b); }
+.resumen-filtro{ font-weight:700; margin:2px 0 10px; color:var(--texto); min-height:1em; }
+.filtro-fila{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:6px 0; }
+.filtro-fila .campo{ flex:1 1 140px; min-width:0; }
+.filtro-editor .campo-corto{ margin-bottom:6px; }
+.tabla-editable td{ position:relative; }
+.tabla-editable td.ed{ cursor:text; }
+.tabla-editable td.ed:hover, .tabla-editable td.ed:focus{ outline:2px solid rgba(239,75,155,.35); outline-offset:-2px; background:#fff7fb; }
+.tabla-editable td.dir:hover::after{ content:"🔐"; position:absolute; right:4px; top:4px; font-size:11px; }
+.tabla-editable td.permiso:hover::after{ content:"🔓"; position:absolute; right:4px; top:4px; font-size:11px; }
+.tabla-editable td.bloq{ cursor:default; color:var(--suave); }
+.tabla-editable td.bloq:hover::after{ content:"🔒"; position:absolute; right:4px; top:4px; font-size:11px; }
+.col-abrir{ width:28px; padding-left:6px !important; padding-right:0 !important; }
+.abrir-ficha{ text-decoration:none; font-weight:800; color:var(--rosa,#ef4b9b); }
+.editor-celda{ min-width:160px; }
+.editor-celda .campo{ padding:6px 8px; font-size:14px; }
+.editor-celda.guardando{ opacity:.6; }
+.error-celda{ font-size:12px; color:var(--rojo,#d33); margin-top:2px; }
+.botones-celda{ display:flex; gap:4px; margin-top:4px; }
+.marca-celda{ position:absolute; right:4px; bottom:2px; font-size:12px; }
+td.fallo{ background:#fff3f3; }
+.aviso-th{ font-size:11px; }
+.fila-movil-caja{ position:relative; }
+.editar-movil{ position:absolute; right:8px; top:8px; border:0; background:#fff; border-radius:10px; padding:6px 8px; font-size:16px; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+.vistas .orden-fila .btn-enlace{ text-align:left; }
+.fila-movil-caja .fila-movil{ padding-right:52px; }

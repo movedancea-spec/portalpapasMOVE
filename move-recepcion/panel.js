@@ -806,6 +806,217 @@
   }
 
   // ---------- Listas ----------
+  // ---------- Listas: filtros como Airtable, vistas y edición en la celda ----------
+  // Lo que se recuerda de cada lista (por persona, en este navegador).
+  const llaveLista = (m) => `mr_lista:${(sesion && sesion.usuario && sesion.usuario.id) || ""}:${m.id}`;
+  const leerEstadoLista = (m) => {
+    try {
+      return JSON.parse(localStorage.getItem(llaveLista(m)) || "null");
+    } catch (e) {
+      return null;
+    }
+  };
+  const guardarEstadoLista = (m, e) => {
+    try {
+      localStorage.setItem(llaveLista(m), JSON.stringify(e));
+    } catch (x) {
+      /* sin almacenamiento: no se recuerda */
+    }
+  };
+  const ETIQUETAS_OP = {
+    contiene: "contiene", noContiene: "no contiene", es: "es", noEs: "no es", vacio: "está vacío", noVacio: "no está vacío",
+    "=": "=", "!=": "≠", "<": "<", ">": ">", "<=": "≤", ">=": "≥", cualquiera: "es cualquiera de", ninguno: "no es ninguno de",
+    marcada: "está marcada", noMarcada: "no está marcada", hoy: "hoy", ayer: "ayer", manana: "mañana", estaSemana: "esta semana",
+    semanaPasada: "semana pasada", esteMes: "este mes", mesPasado: "mes pasado", mesSiguiente: "mes siguiente", esteAnio: "este año",
+    hoyOAntes: "hoy o antes", ultimosDias: "últimos N días", proximosDias: "próximos N días", exacta: "es la fecha", antes: "antes de",
+    despues: "después de", entre: "entre",
+  };
+  const OPS = {
+    texto: ["contiene", "noContiene", "es", "noEs", "vacio", "noVacio"],
+    numero: ["=", "!=", "<", ">", "<=", ">=", "vacio", "noVacio"],
+    opcion: ["es", "noEs", "cualquiera", "ninguno", "vacio", "noVacio"],
+    casilla: ["marcada", "noMarcada"],
+    vinculo: ["contiene", "noContiene", "vacio", "noVacio"],
+    fecha: ["hoy", "ayer", "manana", "estaSemana", "semanaPasada", "esteMes", "mesPasado", "mesSiguiente", "esteAnio", "hoyOAntes", "ultimosDias", "proximosDias", "exacta", "antes", "despues", "entre", "vacio", "noVacio"],
+    adjuntos: ["vacio", "noVacio"],
+  };
+  const familia = (t) => (["numero", "moneda"].includes(t) ? "numero" : ["opcion", "opciones"].includes(t) ? "opcion" : ["fecha", "fechaHora"].includes(t) ? "fecha" : ["casilla", "vinculo", "adjuntos"].includes(t) ? t : "texto");
+  const opSinValor = (op) => ["vacio", "noVacio", "marcada", "noMarcada", "hoy", "ayer", "manana", "estaSemana", "semanaPasada", "esteMes", "mesPasado", "mesSiguiente", "esteAnio", "hoyOAntes"].includes(op);
+
+  // Todos los campos de la tabla (principales y «Más campos»), una vez por lista.
+  const camposDeTabla = new Map();
+  async function camposFiltrables(m) {
+    if (!camposDeTabla.has(m.id)) camposDeTabla.set(m.id, (await api("mrColumnas", { modulo: m.id })).campos);
+    return camposDeTabla.get(m.id);
+  }
+
+  // «⚙ Filtrar»: condiciones sobre cualquier campo, con «y» / «o».
+  async function editarFiltro(m, actual) {
+    let campos;
+    try {
+      campos = await camposFiltrables(m);
+    } catch (e) {
+      avisar(e.message);
+      return null;
+    }
+    const filtro = JSON.parse(JSON.stringify(actual || { y: "and", condiciones: [] }));
+    const cuerpo = crear("div", "filtro-editor");
+    const pintar = () => {
+      cuerpo.innerHTML = "";
+      if (filtro.condiciones.length > 1) {
+        const s = crear("select", "campo campo-corto");
+        [["and", "Que cumplan TODAS (y)"], ["or", "Que cumplan ALGUNA (o)"]].forEach(([v, t]) => {
+          const o = crear("option", "", t);
+          o.value = v;
+          s.appendChild(o);
+        });
+        s.value = filtro.y;
+        s.addEventListener("change", () => (filtro.y = s.value));
+        cuerpo.appendChild(s);
+      }
+      filtro.condiciones.forEach((cond, i) => {
+        const fila = crear("div", "filtro-fila");
+        const sc = crear("select", "campo");
+        campos.forEach((c) => {
+          const o = crear("option", "", c.etiqueta + (c.extra ? " ·" : ""));
+          o.value = c.campo;
+          sc.appendChild(o);
+        });
+        sc.value = cond.campo;
+        const def = campos.find((c) => c.campo === cond.campo) || campos[0];
+        const ops = OPS[familia(def.tipo)];
+        if (!ops.includes(cond.op)) cond.op = ops[0];
+        const so = crear("select", "campo campo-corto");
+        ops.forEach((op) => {
+          const o = crear("option", "", ETIQUETAS_OP[op]);
+          o.value = op;
+          so.appendChild(o);
+        });
+        so.value = cond.op;
+        sc.addEventListener("change", () => {
+          cond.campo = sc.value;
+          cond.op = "";
+          cond.valor = "";
+          pintar();
+        });
+        so.addEventListener("change", () => {
+          cond.op = so.value;
+          pintar();
+        });
+        fila.appendChild(sc);
+        fila.appendChild(so);
+        // El valor, según el tipo y el operador.
+        if (!opSinValor(cond.op)) {
+          const fam = familia(def.tipo);
+          if (fam === "opcion") {
+            const varias = ["cualquiera", "ninguno"].includes(cond.op);
+            const s = crear("select", "campo");
+            if (varias) {
+              s.multiple = true;
+              s.size = Math.min(5, (def.opciones || []).length);
+            }
+            (def.opciones || []).forEach((op) => {
+              const o = crear("option", "", op);
+              o.value = op;
+              o.selected = varias ? (Array.isArray(cond.valor) ? cond.valor : []).includes(op) : cond.valor === op;
+              s.appendChild(o);
+            });
+            if (!varias && !cond.valor) cond.valor = (def.opciones || [])[0] || "";
+            s.addEventListener("change", () => (cond.valor = varias ? [...s.selectedOptions].map((o) => o.value) : s.value));
+            fila.appendChild(s);
+          } else {
+            const tipoInput = fam === "fecha" ? (["ultimosDias", "proximosDias"].includes(cond.op) ? "number" : "date") : fam === "numero" ? "number" : "text";
+            const i = crear("input", "campo");
+            i.type = tipoInput;
+            i.value = cond.valor ?? "";
+            i.placeholder = ["ultimosDias", "proximosDias"].includes(cond.op) ? "N días" : "Valor";
+            i.addEventListener("input", () => (cond.valor = i.value));
+            fila.appendChild(i);
+            if (cond.op === "entre") {
+              const i2 = crear("input", "campo");
+              i2.type = "date";
+              i2.value = cond.valor2 || "";
+              i2.addEventListener("input", () => (cond.valor2 = i2.value));
+              fila.appendChild(i2);
+            }
+          }
+        }
+        const x = crear("button", "btn-enlace", "✕");
+        x.type = "button";
+        x.setAttribute("aria-label", "Quitar condición");
+        x.addEventListener("click", () => {
+          filtro.condiciones.splice(i, 1);
+          pintar();
+        });
+        fila.appendChild(x);
+        cuerpo.appendChild(fila);
+      });
+      const mas = crear("button", "btn btn-borde btn-chico", "➕ Condición");
+      mas.type = "button";
+      mas.addEventListener("click", () => {
+        filtro.condiciones.push({ campo: campos[0].campo, op: "" });
+        pintar();
+      });
+      cuerpo.appendChild(mas);
+      cuerpo.appendChild(crear("p", "ayuda", "Las fechas se cuentan con el día de Guatemala. «·» = campo de «Más campos»."));
+    };
+    if (!filtro.condiciones.length) filtro.condiciones.push({ campo: campos[0].campo, op: "" });
+    pintar();
+    return ventana({ titulo: "⚙ Filtrar", cuerpo, aceptar: "Aplicar", alAceptar: () => ({ y: filtro.y === "or" ? "or" : "and", condiciones: filtro.condiciones.filter((c) => c.campo && c.op) }) });
+  }
+
+  // «↕ Ordenar»: hasta 3 campos.
+  async function editarOrden(m, actual) {
+    let campos;
+    try {
+      campos = await camposFiltrables(m);
+    } catch (e) {
+      avisar(e.message);
+      return null;
+    }
+    const orden = JSON.parse(JSON.stringify(actual && actual.length ? actual : [{ campo: "", direccion: "asc" }]));
+    const cuerpo = crear("div");
+    const pintar = () => {
+      cuerpo.innerHTML = "";
+      orden.forEach((o, i) => {
+        const fila = crear("div", "filtro-fila");
+        const sc = crear("select", "campo");
+        const ninguno = crear("option", "", i === 0 ? "Como siempre" : "—");
+        ninguno.value = "";
+        sc.appendChild(ninguno);
+        campos.forEach((c) => {
+          const op = crear("option", "", c.etiqueta);
+          op.value = c.campo;
+          sc.appendChild(op);
+        });
+        sc.value = o.campo;
+        sc.addEventListener("change", () => (o.campo = sc.value));
+        const sd = crear("select", "campo campo-corto");
+        [["asc", "A → Z / menor a mayor"], ["desc", "Z → A / mayor a menor"]].forEach(([v, t]) => {
+          const op = crear("option", "", t);
+          op.value = v;
+          sd.appendChild(op);
+        });
+        sd.value = o.direccion;
+        sd.addEventListener("change", () => (o.direccion = sd.value));
+        fila.appendChild(sc);
+        fila.appendChild(sd);
+        cuerpo.appendChild(fila);
+      });
+      if (orden.length < 3) {
+        const mas = crear("button", "btn btn-borde btn-chico", "➕ Otro campo");
+        mas.type = "button";
+        mas.addEventListener("click", () => {
+          orden.push({ campo: "", direccion: "asc" });
+          pintar();
+        });
+        cuerpo.appendChild(mas);
+      }
+    };
+    pintar();
+    return ventana({ titulo: "↕ Ordenar", cuerpo, aceptar: "Aplicar", alAceptar: () => orden.filter((o) => o.campo) });
+  }
+
   async function verLista(vista, m, params = new URLSearchParams()) {
     const fila = encabezado(vista, `${m.icono} ${m.nombre}`, "");
     if (m.crear) {
@@ -813,21 +1024,36 @@
       nuevo.href = `#m/${m.id}/nuevo`;
       fila.appendChild(nuevo);
     }
+    // Estado de la lista: lo del link, o lo último que usó esta persona.
+    const desdeLink = (m.filtros || []).some((f) => params.has(f.campo));
+    const guardado = desdeLink ? null : leerEstadoLista(m);
+    const estadoL = {
+      buscar: (guardado && guardado.buscar) || "",
+      filtros: {},
+      filtroAvanzado: (guardado && guardado.filtroAvanzado) || { y: "and", condiciones: [] },
+      orden: (guardado && guardado.orden) || [],
+      rapido: (guardado && guardado.rapido) || "",
+    };
     const filtros = crear("div", "filtros");
     const buscar = crear("input", "campo");
     buscar.type = "search";
     buscar.placeholder = "Buscar…";
+    buscar.value = estadoL.buscar;
     filtros.appendChild(buscar);
-    const elegidos = {};
+    const controles = [];
     (m.filtros || []).forEach((f) => {
+      const inicial = guardado && guardado.filtros ? guardado.filtros[f.campo] ?? "" : undefined;
       if (f.tipo === "mora") {
         const l = crear("label", "filtro-check");
         const chk = crear("input");
         chk.type = "checkbox";
+        chk.checked = inicial === "si";
+        estadoL.filtros[f.campo] = chk.checked ? "si" : "";
         chk.addEventListener("change", () => {
-          elegidos[f.campo] = chk.checked ? "si" : "";
+          estadoL.filtros[f.campo] = chk.checked ? "si" : "";
           cargar(true);
         });
+        controles.push({ f, poner: (v) => (chk.checked = v === "si") });
         l.appendChild(chk);
         l.appendChild(document.createTextNode(" " + f.etiqueta));
         filtros.appendChild(l);
@@ -838,12 +1064,13 @@
         i.type = "date";
         i.setAttribute("aria-label", f.etiqueta);
         const delLink = params.get(f.campo);
-        i.value = /^\d{4}-\d{2}-\d{2}$/.test(delLink || "") ? delLink : f.porDefecto === "hoy" ? hoyGuatemala() : "";
-        elegidos[f.campo] = i.value;
+        i.value = /^\d{4}-\d{2}-\d{2}$/.test(delLink || "") ? delLink : inicial !== undefined ? inicial : f.porDefecto === "hoy" ? hoyGuatemala() : "";
+        estadoL.filtros[f.campo] = i.value;
         i.addEventListener("change", () => {
-          elegidos[f.campo] = i.value;
+          estadoL.filtros[f.campo] = i.value;
           cargar(true);
         });
+        controles.push({ f, poner: (v) => (i.value = v) });
         filtros.appendChild(i);
         return;
       }
@@ -853,10 +1080,13 @@
         i.maxLength = 4;
         i.placeholder = f.etiqueta;
         i.setAttribute("aria-label", f.etiqueta);
+        i.value = inicial || "";
+        estadoL.filtros[f.campo] = i.value;
         i.addEventListener("change", () => {
-          elegidos[f.campo] = /^\d{4}$/.test(i.value.trim()) ? i.value.trim() : "";
+          estadoL.filtros[f.campo] = /^\d{4}$/.test(i.value.trim()) ? i.value.trim() : "";
           cargar(true);
         });
+        controles.push({ f, poner: (v) => (i.value = v) });
         filtros.appendChild(i);
         return;
       }
@@ -871,28 +1101,108 @@
         s.appendChild(op);
       });
       // Un filtro puede venir en el link (la tarjeta «Por revisar»).
-      s.value = params.has(f.campo) && f.opciones.includes(params.get(f.campo)) ? params.get(f.campo) : f.porDefecto || "";
-      elegidos[f.campo] = s.value;
+      s.value = params.has(f.campo) && f.opciones.includes(params.get(f.campo)) ? params.get(f.campo) : inicial !== undefined ? inicial : f.porDefecto || "";
+      estadoL.filtros[f.campo] = s.value;
       s.addEventListener("change", () => {
-        elegidos[f.campo] = s.value;
+        estadoL.filtros[f.campo] = s.value;
         cargar(true);
       });
+      controles.push({ f, poner: (v) => (s.value = v) });
       filtros.appendChild(s);
     });
     vista.appendChild(filtros);
+
+    // Segunda fila: rápidos, Filtrar, Ordenar, Vistas, Columnas, Quitar filtros.
+    const barra = crear("div", "filtros filtros-2");
+    const chips = crear("div", "rapidos");
+    (m.rapidos || []).forEach((q) => {
+      const b = crear("button", "chip-filtro", q.etiqueta);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        const activo = estadoL.rapido === q.etiqueta;
+        estadoL.rapido = activo ? "" : q.etiqueta;
+        estadoL.filtroAvanzado = activo ? { y: "and", condiciones: [] } : JSON.parse(JSON.stringify(q.filtro));
+        // Un rápido de fechas reemplaza al filtro de día de arriba.
+        controles.filter((x) => (x.f.tipo === "fecha" || x.f.tipo === "dia") && !activo).forEach((x) => {
+          x.poner("");
+          estadoL.filtros[x.f.campo] = "";
+        });
+        cargar(true);
+      });
+      chips.appendChild(b);
+    });
+    barra.appendChild(chips);
+    const bFiltrar = crear("button", "btn btn-borde btn-chico", "⚙ Filtrar");
+    bFiltrar.type = "button";
+    bFiltrar.addEventListener("click", async () => {
+      const f = await editarFiltro(m, estadoL.filtroAvanzado);
+      if (!f) return;
+      estadoL.filtroAvanzado = f;
+      estadoL.rapido = "";
+      cargar(true);
+    });
+    const bOrden = crear("button", "btn btn-borde btn-chico", "↕ Ordenar");
+    bOrden.type = "button";
+    bOrden.addEventListener("click", async () => {
+      const o = await editarOrden(m, estadoL.orden);
+      if (!o) return;
+      estadoL.orden = o;
+      cargar(true);
+    });
+    const bVistas = crear("button", "btn btn-borde btn-chico", "📑 Vistas");
+    bVistas.type = "button";
+    bVistas.addEventListener("click", () => elegirVista(m, estadoL, (v) => {
+      estadoL.buscar = v.buscar || "";
+      buscar.value = estadoL.buscar;
+      estadoL.filtroAvanzado = v.filtroAvanzado || { y: "and", condiciones: [] };
+      estadoL.orden = v.orden || [];
+      estadoL.rapido = "";
+      controles.forEach((x) => {
+        const val = (v.filtros || {})[x.f.campo] ?? "";
+        x.poner(val);
+        estadoL.filtros[x.f.campo] = val;
+      });
+      cargar(true);
+    }));
+    const bCol = crear("button", "btn btn-borde btn-chico", "▦ Columnas");
+    bCol.type = "button";
+    bCol.addEventListener("click", () => elegirColumnas(m));
+    const bQuitar = crear("button", "btn-enlace", "✕ Quitar filtros");
+    bQuitar.type = "button";
+    bQuitar.addEventListener("click", () => {
+      estadoL.buscar = "";
+      buscar.value = "";
+      estadoL.filtroAvanzado = { y: "and", condiciones: [] };
+      estadoL.orden = [];
+      estadoL.rapido = "";
+      controles.forEach((x) => {
+        x.poner("");
+        estadoL.filtros[x.f.campo] = "";
+      });
+      cargar(true);
+    });
+    [bFiltrar, bOrden, bVistas, bCol, bQuitar].forEach((b) => barra.appendChild(b));
+    vista.appendChild(barra);
+    const resumenFiltro = crear("p", "resumen-filtro");
+    vista.appendChild(resumenFiltro);
+
     // Columnas: las que eligió la persona («▦ Columnas») o las de siempre.
     const elegidas = ((sesion.columnas || {})[m.id] || []).filter(Boolean);
     const columnas = elegidas.length
       ? elegidas.map((n) => m.campos.find((c) => c.campo === n) || { campo: n, etiqueta: n, tipo: "texto", extra: true })
       : m.campos.filter((c) => c.enLista);
-    const bCol = crear("button", "btn btn-borde btn-chico", "▦ Columnas");
-    bCol.type = "button";
-    bCol.addEventListener("click", () => elegirColumnas(m));
-    filtros.appendChild(bCol);
-    const tabla = crear("table");
+    const tabla = crear("table", "tabla-editable");
     const thead = crear("thead");
     const trh = crear("tr");
-    columnas.forEach((c) => trh.appendChild(crear("th", "", c.etiqueta)));
+    trh.appendChild(crear("th", "col-abrir", ""));
+    columnas.forEach((c) => {
+      const th = crear("th", "", c.etiqueta);
+      if (c.aviso || c.confirmar) {
+        th.appendChild(crear("span", "aviso-th", " ⚠️"));
+        th.title = c.confirmar || c.aviso;
+      }
+      trh.appendChild(th);
+    });
     thead.appendChild(trh);
     tabla.appendChild(thead);
     const tbody = crear("tbody");
@@ -909,34 +1219,68 @@
     vista.appendChild(mas);
     let cursor = "";
     let pedido = 0;
+    const nombres = {};
 
+    const hayFiltro = () => Boolean(estadoL.buscar) || Object.values(estadoL.filtros).some(Boolean) || estadoL.filtroAvanzado.condiciones.length > 0;
+    const consulta = () => ({ modulo: m.id, buscar: estadoL.buscar, filtros: estadoL.filtros, filtroAvanzado: estadoL.filtroAvanzado, orden: estadoL.orden });
+    const pintarBarra = () => {
+      chips.querySelectorAll(".chip-filtro").forEach((b) => b.classList.toggle("activo", b.textContent === estadoL.rapido));
+      const n = estadoL.filtroAvanzado.condiciones.length;
+      bFiltrar.textContent = n ? `⚙ Filtrar (${n})` : "⚙ Filtrar";
+      bFiltrar.classList.toggle("activo", n > 0 && !estadoL.rapido);
+      bOrden.textContent = estadoL.orden.length ? `↕ Ordenar (${estadoL.orden.length})` : "↕ Ordenar";
+      bQuitar.hidden = !hayFiltro() && !estadoL.orden.length;
+    };
+    let pedidoConteo = 0;
+    const contar = async () => {
+      const n = ++pedidoConteo;
+      if (!hayFiltro()) {
+        resumenFiltro.textContent = "";
+        return;
+      }
+      resumenFiltro.textContent = "Contando…";
+      try {
+        const r = await api("mrContar", consulta());
+        if (n !== pedidoConteo) return;
+        resumenFiltro.textContent = `${r.mas ? "Más de " : ""}${r.cantidad.toLocaleString("es-GT")} registro${r.cantidad === 1 ? "" : "s"} con este filtro` + (r.campoSuma ? ` · Suma de ${r.campoSuma}: ${quetzales(r.suma)}` : "");
+      } catch (e) {
+        if (n === pedidoConteo) resumenFiltro.textContent = "";
+      }
+    };
+
+    const ctx = { m, columnas, nombres };
     const cargar = async (desdeCero) => {
       const n = ++pedido;
       if (desdeCero) cursor = "";
       estado.textContent = "Cargando…";
+      if (desdeCero) {
+        guardarEstadoLista(m, estadoL);
+        pintarBarra();
+        contar();
+      }
       try {
-        const r = await api("mrLista", { modulo: m.id, buscar: buscar.value.trim(), filtros: elegidos, cursor, ...(elegidas.length ? { columnas: elegidas } : {}) });
+        const r = await api("mrLista", { ...consulta(), cursor, ...(elegidas.length ? { columnas: elegidas } : {}) });
         if (n !== pedido) return;
         // Cómo se ve cada columna extra (su tipo lo da el Worker).
         (r.columnasExtra || []).forEach((d) => {
           const col = columnas.find((c) => c.campo === d.campo);
           if (col) Object.assign(col, d);
         });
+        Object.assign(nombres, r.nombres);
         if (desdeCero) {
           tbody.innerHTML = "";
           movil.innerHTML = "";
         }
         r.registros.forEach((reg) => {
-          const { tr, fm } = filaRegistro(m, columnas, reg, r.nombres);
-          tbody.appendChild(tr);
-          movil.appendChild(fm);
+          tbody.appendChild(filaEditable(ctx, reg));
+          movil.appendChild(tarjetaMovilEditable(ctx, reg));
         });
         cursor = r.cursor;
         if (desdeCero) {
           total.hidden = r.total === null || r.total === undefined;
           total.textContent = total.hidden ? "" : `Total de lo filtrado: ${quetzales(r.total)}`;
         }
-        estado.textContent = tbody.children.length ? "" : "No hay nada con esa búsqueda.";
+        estado.textContent = tbody.children.length ? "" : "No hay nada con este filtro.";
         mas.innerHTML = "";
         if (cursor) {
           const b = crear("button", "btn btn-borde", "Cargar más");
@@ -951,10 +1295,333 @@
     let t = null;
     buscar.addEventListener("input", () => {
       clearTimeout(t);
-      t = setTimeout(() => cargar(true), 350);
+      t = setTimeout(() => {
+        estadoL.buscar = buscar.value.trim();
+        cargar(true);
+      }, 350);
     });
-    vistaActual.recargar = () => cargar(true);
+    // Mientras alguien edita una celda, los cambios de otros esperan.
+    vistaActual.recargar = () => (vistaActual.editando ? ($("avisoNuevo").hidden = false) : cargar(true));
     await cargar(true);
+  }
+
+  // «📑 Vistas»: filtros guardados con nombre, por persona.
+  async function elegirVista(m, estadoL, aplicar) {
+    const vistas = ((sesion.vistas || {})[m.id] || []).slice();
+    const cuerpo = crear("div", "vistas");
+    let elegida = null;
+    const pintar = () => {
+      cuerpo.innerHTML = "";
+      if (!vistas.length) cuerpo.appendChild(crear("p", "sub", "Todavía no tienes vistas guardadas en esta sección."));
+      vistas.forEach((v, i) => {
+        const f = crear("div", "orden-fila");
+        const b = crear("button", "btn-enlace", "📑 " + v.nombre);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          elegida = v;
+          $("modalAceptar").click();
+        });
+        f.appendChild(b);
+        const x = crear("button", "", "🗑");
+        x.type = "button";
+        x.setAttribute("aria-label", "Borrar la vista " + v.nombre);
+        x.addEventListener("click", async () => {
+          vistas.splice(i, 1);
+          try {
+            sesion.vistas = (await api("mrVistasGuardar", { modulo: m.id, vistas })).vistas;
+            pintar();
+          } catch (e) {
+            avisar(e.message);
+          }
+        });
+        f.appendChild(x);
+        cuerpo.appendChild(f);
+      });
+      const nueva = crear("div", "filtro-fila");
+      const i = crear("input", "campo");
+      i.placeholder = "Nombre (ej. Pruebas de este mes)";
+      i.maxLength = 40;
+      const g = crear("button", "btn btn-borde btn-chico", "Guardar la vista actual");
+      g.type = "button";
+      g.addEventListener("click", async () => {
+        const nombre = i.value.trim();
+        if (!nombre) return avisar("Ponle un nombre a la vista.");
+        const nuevaVista = { nombre, filtros: estadoL.filtros, filtroAvanzado: estadoL.filtroAvanzado, orden: estadoL.orden, buscar: estadoL.buscar };
+        const pos = vistas.findIndex((v) => v.nombre.toLowerCase() === nombre.toLowerCase());
+        if (pos >= 0) vistas[pos] = nuevaVista;
+        else vistas.push(nuevaVista);
+        try {
+          sesion.vistas = (await api("mrVistasGuardar", { modulo: m.id, vistas })).vistas;
+          avisar("✅ Vista guardada.");
+          pintar();
+        } catch (e) {
+          avisar(e.message);
+        }
+      });
+      nueva.appendChild(i);
+      nueva.appendChild(g);
+      cuerpo.appendChild(nueva);
+    };
+    pintar();
+    const ok = await ventana({ titulo: "📑 Vistas", cuerpo, aceptar: "Cerrar", cancelar: "Cancelar" });
+    if (ok && elegida) aplicar(elegida);
+  }
+
+  // ---------- Edición en la celda ----------
+  // Mismas reglas que la ficha: el Worker manda los niveles por registro
+  // (no = 🔒, direccion = 🔐 o permiso de la persona), ⚠️ pide confirmación,
+  // un cambio = una escritura (mrGuardar con «antes» para el conflicto).
+  const editableEnCelda = (c) => !["adjuntos", "secreto"].includes(c.tipo) && !c.calculado;
+  const nivelDe = (reg, c) => (reg.niveles || {})[c.campo] || "no";
+
+  async function guardarCelda(ctx, reg, c, valor) {
+    const { m } = ctx;
+    if (c.confirmar && !(await ventana({ titulo: `⚠️ Cambiar ${c.etiqueta.toLowerCase()}`, cuerpo: textoConSaltos(c.confirmar), aceptar: "Sí, cambiar" }))) return { cancelado: true };
+    // En la celda el aviso no se ve: se confirma antes de guardar.
+    if (c.aviso && !c.confirmar && !(await ventana({ titulo: `⚠️ ${c.etiqueta}`, cuerpo: c.aviso, aceptar: "Guardar igual" }))) return { cancelado: true };
+    const r = await conClaveSiHaceFalta("Este cambio pide la Clave de Dirección.", nivelDe(reg, c) === "direccion" && !cubre(m, c), (claveDireccion) =>
+      api("mrGuardar", { modulo: m.id, id: reg.id, cambios: { [c.campo]: valor }, antes: { [c.campo]: reg.campos[c.campo] ?? "" }, claveDireccion })
+    );
+    if (!r) return { cancelado: true };
+    const nuevo = r.registros[0];
+    Object.assign(reg.campos, nuevo.campos);
+    if (c.extra) reg.campos[c.campo] = valor;
+    reg.niveles = { ...reg.niveles, ...nuevo.niveles };
+    reg.calc = nuevo.calc;
+    Object.assign(ctx.nombres, r.nombres || {});
+    return { ok: true };
+  }
+
+  function contenidoCelda(td, c, reg, nombres) {
+    td.innerHTML = "";
+    td.appendChild(celdaRegistro(c, reg, nombres));
+  }
+
+  function filaEditable(ctx, reg) {
+    const { m, columnas, nombres } = ctx;
+    const tr = crear("tr");
+    const abrir = crear("td", "col-abrir");
+    const a = crear("a", "abrir-ficha", "↗");
+    a.href = m.id === "alumnas" ? `#alumna/${reg.id}` : `#m/${m.id}/${reg.id}`;
+    a.title = "Abrir la ficha";
+    a.setAttribute("aria-label", "Abrir la ficha");
+    abrir.appendChild(a);
+    tr.appendChild(abrir);
+    columnas.forEach((c) => {
+      const td = crear("td");
+      td.dataset.campo = c.campo;
+      const pintar = () => {
+        contenidoCelda(td, c, reg, nombres);
+        const n = nivelDe(reg, c);
+        const editable = editableEnCelda(c) && n !== "no";
+        td.className = editable ? "ed" + (n === "direccion" ? (cubre(m, c) ? " permiso" : " dir") : "") : "bloq";
+        td.tabIndex = editable ? 0 : -1;
+        td.title = editable ? (n === "direccion" ? (cubre(m, c) ? "Con tu permiso" : "🔐 Pide la Clave de Dirección") : "Toca para editar") : "🔒 Solo lectura";
+      };
+      pintar();
+      let editando = false;
+      const indicar = (clase, texto) => {
+        td.querySelectorAll(".marca-celda").forEach((x) => x.remove());
+        td.classList.remove("guardando", "guardado", "fallo");
+        if (!clase) return;
+        td.classList.add(clase);
+        const s = crear("span", "marca-celda", texto);
+        td.appendChild(s);
+        if (clase === "guardado") setTimeout(() => s.remove() || td.classList.remove("guardado"), 1800);
+      };
+      const abrirEditor = async () => {
+        const n = nivelDe(reg, c);
+        if (editando || !editableEnCelda(c) || n === "no") return;
+        // Casilla: un clic.
+        if (c.tipo === "casilla") {
+          indicar("guardando", "⏳");
+          try {
+            const r = await guardarCelda(ctx, reg, c, !(reg.campos[c.campo] === true));
+            pintar();
+            if (!r.cancelado) indicar("guardado", "✅");
+          } catch (e) {
+            pintar();
+            indicar("fallo", "⚠️");
+            td.title = e.message;
+            avisar(e.message);
+          }
+          return;
+        }
+        editando = true;
+        vistaActual.editando = true;
+        const original = valorEditable(c, reg.campos[c.campo]);
+        const el = editorDe(m, c, original, nombres);
+        td.innerHTML = "";
+        const caja = crear("div", "editor-celda");
+        caja.appendChild(el.nodo);
+        const msg = crear("div", "error-celda");
+        caja.appendChild(msg);
+        td.appendChild(caja);
+        const conBotones = c.tipo === "vinculo" || (c.tipo === "opciones" && !c.una) || c.tipo === "textoLargo";
+        let terminado = false;
+        const cerrar = () => {
+          editando = false;
+          vistaActual.editando = false;
+          pintar();
+        };
+        const confirmar = async () => {
+          if (terminado) return;
+          const v = el.valor();
+          if (JSON.stringify(v) === JSON.stringify(original)) {
+            terminado = true;
+            return cerrar();
+          }
+          terminado = true;
+          caja.classList.add("guardando");
+          msg.textContent = "Guardando…";
+          try {
+            const r = await guardarCelda(ctx, reg, c, v);
+            if (r.cancelado) {
+              terminado = false;
+              caja.classList.remove("guardando");
+              msg.textContent = "";
+              return;
+            }
+            cerrar();
+            indicar("guardado", "✅");
+          } catch (e) {
+            // Se queda abierto con lo escrito y el motivo.
+            terminado = false;
+            caja.classList.remove("guardando");
+            caja.classList.add("fallo");
+            msg.textContent = "⚠️ " + e.message;
+            if (e.datos && e.datos.registros && e.datos.registros[0]) {
+              Object.assign(reg.campos, e.datos.registros[0].campos);
+              reg.niveles = { ...reg.niveles, ...e.datos.registros[0].niveles };
+            }
+          }
+        };
+        const cancelar = () => {
+          terminado = true;
+          cerrar();
+          td.focus();
+        };
+        if (conBotones) {
+          const b = crear("div", "botones-celda");
+          const ok = crear("button", "btn btn-rosa btn-chico", "✓");
+          ok.type = "button";
+          ok.setAttribute("aria-label", "Guardar");
+          ok.addEventListener("click", confirmar);
+          const x = crear("button", "btn btn-borde btn-chico", "✕");
+          x.type = "button";
+          x.setAttribute("aria-label", "Cancelar");
+          x.addEventListener("click", cancelar);
+          b.appendChild(ok);
+          b.appendChild(x);
+          caja.appendChild(b);
+        }
+        const input = el.nodo.matches("input,select,textarea") ? el.nodo : el.nodo.querySelector("input,select,textarea");
+        if (input) {
+          input.focus();
+          input.addEventListener("keydown", (ev) => {
+            if (ev.key === "Escape") {
+              ev.preventDefault();
+              cancelar();
+            } else if (ev.key === "Enter" && !(input.tagName === "TEXTAREA" && !ev.ctrlKey) && c.tipo !== "vinculo") {
+              ev.preventDefault();
+              confirmar();
+            }
+          });
+          if (!conBotones) {
+            if (input.tagName === "SELECT") input.addEventListener("change", confirmar);
+            input.addEventListener("blur", () => setTimeout(() => !terminado && document.activeElement && !caja.contains(document.activeElement) && confirmar(), 120));
+          }
+        }
+      };
+      td.addEventListener("click", (ev) => {
+        if (ev.target.closest(".editor-celda")) return;
+        abrirEditor();
+      });
+      td.addEventListener("keydown", (ev) => {
+        if (editando || ev.target !== td) return;
+        if (ev.key === "Enter" || ev.key === "F2") {
+          ev.preventDefault();
+          abrirEditor();
+          return;
+        }
+        // Flechas: moverse entre celdas.
+        const mover = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[ev.key];
+        if (!mover) return;
+        ev.preventDefault();
+        const celdas = [...tr.children];
+        const col = celdas.indexOf(td);
+        const filaDestino = mover[0] === 0 ? tr : mover[0] > 0 ? tr.nextElementSibling : tr.previousElementSibling;
+        if (!filaDestino) return;
+        const destino = filaDestino.children[col + mover[1]];
+        if (destino && destino.tabIndex >= 0) destino.focus();
+      });
+      tr.appendChild(td);
+    });
+    return tr;
+  }
+
+  // Celular: la tarjeta abre la ficha; «✏️» abre un editor pequeño con los
+  // campos de la lista (lo cambiado se guarda en UNA escritura).
+  function tarjetaMovilEditable(ctx, reg) {
+    const { m, columnas, nombres } = ctx;
+    const caja = crear("div", "fila-movil-caja");
+    const { fm } = filaRegistro(m, columnas, reg, nombres);
+    caja.appendChild(fm);
+    const editables = columnas.filter((c) => editableEnCelda(c) && nivelDe(reg, c) !== "no");
+    if (editables.length) {
+      const b = crear("button", "editar-movil", "✏️");
+      b.type = "button";
+      b.setAttribute("aria-label", "Editar aquí");
+      b.addEventListener("click", async () => {
+        const cuerpo = crear("div", "ficha");
+        const entradas = new Map();
+        editables.forEach((c) => {
+          const d = crear("div", "ficha-campo");
+          const n = nivelDe(reg, c);
+          d.appendChild(crear("label", "etiqueta", c.etiqueta + (n === "direccion" ? (cubre(m, c) ? " 🔓" : " 🔐") : "")));
+          const original = valorEditable(c, reg.campos[c.campo]);
+          const el = editorDe(m, c, original, nombres);
+          entradas.set(c.campo, { c, el, original, n });
+          d.appendChild(el.nodo);
+          if (c.aviso) d.appendChild(crear("span", "aviso-campo", "⚠️ " + c.aviso));
+          cuerpo.appendChild(d);
+        });
+        vistaActual.editando = true;
+        const guardar = await ventana({
+          titulo: "✏️ Editar",
+          cuerpo,
+          aceptar: "Guardar",
+          alAceptar: () => {
+            const cambios = {};
+            entradas.forEach(({ el, original }, campo) => {
+              const v = el.valor();
+              if (JSON.stringify(v) !== JSON.stringify(original)) cambios[campo] = v;
+            });
+            return cambios;
+          },
+        });
+        vistaActual.editando = false;
+        if (!guardar || !Object.keys(guardar).length) return;
+        const conf = [...entradas.values()].filter((x) => guardar[x.c.campo] !== undefined && x.c.confirmar);
+        for (const x of conf) if (!(await ventana({ titulo: `⚠️ Cambiar ${x.c.etiqueta.toLowerCase()}`, cuerpo: textoConSaltos(x.c.confirmar), aceptar: "Sí, cambiar" }))) return;
+        const pide = [...entradas.values()].some((x) => guardar[x.c.campo] !== undefined && x.n === "direccion" && !cubre(m, x.c));
+        const antes = Object.fromEntries(Object.keys(guardar).map((k) => [k, reg.campos[k] ?? ""]));
+        try {
+          const r = await conClaveSiHaceFalta("Algunos de estos cambios piden la Clave de Dirección.", pide, (claveDireccion) => api("mrGuardar", { modulo: m.id, id: reg.id, cambios: guardar, antes, claveDireccion }));
+          if (!r) return;
+          Object.assign(reg.campos, r.registros[0].campos);
+          Object.keys(guardar).forEach((k) => columnas.find((c) => c.campo === k && c.extra) && (reg.campos[k] = guardar[k]));
+          reg.niveles = { ...reg.niveles, ...r.registros[0].niveles };
+          Object.assign(nombres, r.nombres || {});
+          caja.replaceWith(tarjetaMovilEditable(ctx, reg));
+          avisar("✅ Guardado.");
+        } catch (e) {
+          avisar("⚠️ " + e.message);
+        }
+      });
+      caja.appendChild(b);
+    }
+    return caja;
   }
 
   // «▦ Columnas»: elegir qué campos se ven en la lista (guardado por persona).
