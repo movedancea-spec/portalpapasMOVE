@@ -30,7 +30,8 @@
     { id: "prospectos", icono: "📇", nombre: "Prospectos", modulo: "prospectos", fase: 5 },
     { grupo: "DINERO" },
     { id: "mensualidades", icono: "💳", nombre: "Mensualidades", modulo: "pagos", fase: 1, rapido: true },
-    { id: "especiales", icono: "🧾", nombre: "Pagos especiales y abonos", modulo: "pagosEspeciales", fase: 3 },
+    { id: "especiales", icono: "🧾", nombre: "Pagos especiales", modulo: "pagosEspeciales", fase: 3 },
+    { id: "abonos", icono: "💰", nombre: "Abonos", modulo: "abonos", fase: 3 },
     { id: "ebi", icono: "🔗", nombre: "Pagos EBI Link", modulo: "ebiLink", fase: 3 },
     { id: "ingresos", icono: "💵", nombre: "Ingresos diarios", modulo: "ingresos", fase: 2, rapido: true },
     { id: "cortes", icono: "🏧", nombre: "Cortes POS", modulo: "cortesPos", fase: 2 },
@@ -46,10 +47,15 @@
   ];
   // A qué sección lleva cada tarjeta del inicio.
   const DESTINO_TARJETA = {
-    asistencias: "asistencia", mensualidades: "mensualidades", ingresos: "ingresos", porRevisar: "mensualidades",
+    asistencias: "asistencia", mensualidades: "mensualidades", ingresos: "ingresos", porRevisar: "abonos",
     pruebas: "pruebas", prospectos: "prospectos", cumpleanos: "alumnas", uniformes: "inventario", cortePos: "cortes",
     pagosLink: "mensualidades", mensajesMaestras: "recepcionVieja",
     // (ingresos → Ingresos diarios; cortePos → Registrar corte: los pone su tarjeta)
+  };
+
+  const TITULOS_NUEVO = {
+    alumnas: "➕ Nueva alumna", pagos: "➕ Nuevo pago", ingresos: "➕ Nuevo ingreso", cortesPos: "🏧 Registrar corte",
+    pagosEspeciales: "➕ Nuevo pago especial", abonos: "➕ Registrar abono", ebiLink: "➕ Nuevo pago EBI",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -193,8 +199,12 @@
         return nombreOpcion(v);
       case "opciones":
         return (Array.isArray(v) ? v : [v]).map(nombreOpcion).join(", ");
-      case "vinculo":
-        return (Array.isArray(v) ? v : [v]).map((id) => nombres[id] || "…").join(", ");
+      case "vinculo": {
+        const ids = Array.isArray(v) ? v : [v];
+        // Un vínculo de «Más campos» con muchos registros llega sin nombres.
+        if (campo.extra && ids.some((id) => !nombres[id])) return `${ids.length} registro${ids.length === 1 ? "" : "s"}`;
+        return ids.map((id) => nombres[id] || "…").join(", ");
+      }
       case "adjuntos":
         return (Array.isArray(v) ? v.length : 0) + " archivo(s)";
       case "secreto":
@@ -407,14 +417,14 @@
     if (partes[0] === "inicio") return verInicio(vista);
     if (partes[0] === "ajustes-inicio") return verOrdenarInicio(vista);
     if (partes[0] === "personas") return verPersonas(vista);
-    if (partes[0] === "alumna" && modulos.has("alumnas")) return verFichaAlumna(vista, partes[1]);
+    if (partes[0] === "alumna" && modulos.has("alumnas")) return verFichaAlumna(vista, partes[1], params);
     if (partes[0] === "m" && modulos.has(partes[1])) {
       const m = modulos.get(partes[1]);
       const item = MENU.find((i) => i.modulo === partes[1]);
       marcarMenu(item ? item.id : "");
       if (partes[2] === "nuevo") return verNuevo(vista, m, params);
       if (partes[2] && m.id === "alumnas") return verFichaAlumna(vista, partes[2]);
-      return partes[2] ? verFicha(vista, m, partes[2]) : verLista(vista, m);
+      return partes[2] ? verFicha(vista, m, partes[2]) : verLista(vista, m, params);
     }
     const item = MENU.find((i) => i.id === partes[1]) || MENU.find((i) => i.modulo === partes[1]);
     return verPronto(vista, item);
@@ -489,6 +499,7 @@
     const pintores = {
       asistencias: pintarTarjetaAsistencias, cumpleanos: pintarTarjetaCumpleanos, mensualidades: pintarTarjetaMensualidades,
       pagosLink: pintarTarjetaPagosLink, mensajesMaestras: pintarTarjetaMensajes, ingresos: pintarTarjetaIngresos, cortePos: pintarTarjetaCortePos,
+      porRevisar: pintarTarjetaPorRevisar,
     };
     nodos.forEach((a, id) => {
       const def = porId.get(id);
@@ -579,6 +590,20 @@
     ]);
   }
 
+  // Comprobantes que esperan a Recepción. Los abonos se revisan aquí; las
+  // mensualidades y el Video Show, donde ya se revisaban.
+  function pintarTarjetaPorRevisar(a, d) {
+    a.href = d.abonos ? `#m/abonos?ESTADO%20REVISION=${encodeURIComponent("Pendiente de revisión")}` : d.mensualidades ? "#m/pagos?ESTADO=EN%20REVISION" : "#m/abonos";
+    if (d.total) a.classList.add("t-aviso");
+    const filas = [["Abonos de pagos especiales", String(d.abonos)], ["Mensualidades EN REVISIÓN", String(d.mensualidades)], ["Video Show (en Recepción de siempre)", String(d.videoShow)]];
+    reemplazarCuerpo(a, [
+      crear("span", "t-num", String(d.total)),
+      miniLista(filas),
+      ...(d.ultimos.length ? [miniLista(d.ultimos.map((x) => [x.nombre, quetzales(x.monto)]))] : []),
+      crear("span", "t-ir", d.total ? "Revisar →" : "Nada por revisar"),
+    ]);
+  }
+
   function pintarTarjetaMensajes(a, d) {
     if (d.sinContestar) a.classList.add("t-aviso");
     reemplazarCuerpo(a, [
@@ -650,10 +675,10 @@
   }
 
   // ---------- Listas ----------
-  async function verLista(vista, m) {
+  async function verLista(vista, m, params = new URLSearchParams()) {
     const fila = encabezado(vista, `${m.icono} ${m.nombre}`, "");
     if (m.crear) {
-      const nuevo = crear("a", "btn btn-rosa", { alumnas: "➕ Nueva alumna", pagos: "➕ Nuevo pago", ingresos: "➕ Nuevo ingreso", cortesPos: "🏧 Registrar corte" }[m.id] || "➕ Nuevo");
+      const nuevo = crear("a", "btn btn-rosa", TITULOS_NUEVO[m.id] || "➕ Nuevo");
       nuevo.href = `#m/${m.id}/nuevo`;
       fila.appendChild(nuevo);
     }
@@ -713,7 +738,8 @@
         op.value = o;
         s.appendChild(op);
       });
-      s.value = f.porDefecto || "";
+      // Un filtro puede venir en el link (la tarjeta «Por revisar»).
+      s.value = params.has(f.campo) && f.opciones.includes(params.get(f.campo)) ? params.get(f.campo) : f.porDefecto || "";
       elegidos[f.campo] = s.value;
       s.addEventListener("change", () => {
         elegidos[f.campo] = s.value;
@@ -722,7 +748,15 @@
       filtros.appendChild(s);
     });
     vista.appendChild(filtros);
-    const columnas = m.campos.filter((c) => c.enLista);
+    // Columnas: las que eligió la persona («▦ Columnas») o las de siempre.
+    const elegidas = ((sesion.columnas || {})[m.id] || []).filter(Boolean);
+    const columnas = elegidas.length
+      ? elegidas.map((n) => m.campos.find((c) => c.campo === n) || { campo: n, etiqueta: n, tipo: "texto", extra: true })
+      : m.campos.filter((c) => c.enLista);
+    const bCol = crear("button", "btn btn-borde btn-chico", "▦ Columnas");
+    bCol.type = "button";
+    bCol.addEventListener("click", () => elegirColumnas(m));
+    filtros.appendChild(bCol);
     const tabla = crear("table");
     const thead = crear("thead");
     const trh = crear("tr");
@@ -744,46 +778,25 @@
     let cursor = "";
     let pedido = 0;
 
-    const celda = (c, reg, nombres) => {
-      const v = reg.campos[c.campo];
-      if (c.tipo === "opcion" && v) return chip(nombreOpcion(v));
-      if (c.calculado === "mora" && reg.calc && reg.calc.mora) {
-        const s = crear("span", "", quetzales(reg.calc.total));
-        s.appendChild(crear("span", "chip c-rojo chip-mini", "mora"));
-        return s;
-      }
-      return document.createTextNode(formatear(c, v, nombres, reg.calc || {}));
-    };
     const cargar = async (desdeCero) => {
       const n = ++pedido;
       if (desdeCero) cursor = "";
       estado.textContent = "Cargando…";
       try {
-        const r = await api("mrLista", { modulo: m.id, buscar: buscar.value.trim(), filtros: elegidos, cursor });
+        const r = await api("mrLista", { modulo: m.id, buscar: buscar.value.trim(), filtros: elegidos, cursor, ...(elegidas.length ? { columnas: elegidas } : {}) });
         if (n !== pedido) return;
+        // Cómo se ve cada columna extra (su tipo lo da el Worker).
+        (r.columnasExtra || []).forEach((d) => {
+          const col = columnas.find((c) => c.campo === d.campo);
+          if (col) Object.assign(col, d);
+        });
         if (desdeCero) {
           tbody.innerHTML = "";
           movil.innerHTML = "";
         }
         r.registros.forEach((reg) => {
-          const ir = () => (location.hash = `#m/${m.id}/${reg.id}`);
-          const tr = crear("tr");
-          columnas.forEach((c) => {
-            const td = crear("td");
-            td.appendChild(celda(c, reg, r.nombres));
-            tr.appendChild(td);
-          });
-          tr.addEventListener("click", ir);
+          const { tr, fm } = filaRegistro(m, columnas, reg, r.nombres);
           tbody.appendChild(tr);
-          const fm = crear("button", "fila-movil");
-          fm.type = "button";
-          const arriba = crear("div", "arriba");
-          arriba.appendChild(crear("b", "", formatear(columnas[0], reg.campos[columnas[0].campo], r.nombres, reg.calc)));
-          const conEstado = columnas.find((c) => c.campo === "ESTADO");
-          if (conEstado && reg.campos.ESTADO) arriba.appendChild(chip(nombreOpcion(reg.campos.ESTADO)));
-          fm.appendChild(arriba);
-          fm.appendChild(crear("small", "", columnas.slice(1).filter((c) => c.campo !== "ESTADO").map((c) => formatear(c, reg.campos[c.campo], r.nombres, reg.calc || {})).filter((x) => x !== "—").join(" · ")));
-          fm.addEventListener("click", ir);
           movil.appendChild(fm);
         });
         cursor = r.cursor;
@@ -810,6 +823,133 @@
     });
     vistaActual.recargar = () => cargar(true);
     await cargar(true);
+  }
+
+  // «▦ Columnas»: elegir qué campos se ven en la lista (guardado por persona).
+  async function elegirColumnas(m) {
+    let d;
+    try {
+      d = await api("mrColumnas", { modulo: m.id });
+    } catch (e) {
+      return avisar(e.message);
+    }
+    const actuales = new Set(d.elegidas || d.campos.filter((c) => c.enLista).map((c) => c.campo));
+    const cuerpo = crear("div", "columnas-elegir");
+    cuerpo.appendChild(crear("p", "sub", "Marca los campos que quieres ver como columnas (máximo 15). Solo cambia tu vista."));
+    const buscarCol = crear("input", "campo");
+    buscarCol.type = "search";
+    buscarCol.placeholder = "🔎 Buscar un campo…";
+    cuerpo.appendChild(buscarCol);
+    const lista = crear("div", "columnas-lista");
+    const grupo = (titulo, campos) => {
+      if (!campos.length) return;
+      lista.appendChild(crear("p", "etiqueta", titulo));
+      campos.forEach((c) => {
+        const l = crear("label", "casilla");
+        const chk = crear("input");
+        chk.type = "checkbox";
+        chk.value = c.campo;
+        chk.checked = actuales.has(c.campo);
+        l.appendChild(chk);
+        l.appendChild(document.createTextNode(" " + c.etiqueta));
+        lista.appendChild(l);
+      });
+    };
+    grupo("Principales", d.campos.filter((c) => !c.extra));
+    grupo("Más campos", d.campos.filter((c) => c.extra));
+    cuerpo.appendChild(lista);
+    buscarCol.addEventListener("input", () => {
+      const t = sinTildes(buscarCol.value.trim());
+      lista.querySelectorAll("label").forEach((l) => (l.hidden = Boolean(t) && !sinTildes(l.textContent).includes(t)));
+    });
+    const restablecer = crear("button", "btn-enlace", "Volver a las columnas de siempre");
+    restablecer.type = "button";
+    restablecer.addEventListener("click", () => {
+      lista.querySelectorAll("input").forEach((x) => (x.checked = Boolean((d.campos.find((c) => c.campo === x.value) || {}).enLista)));
+    });
+    cuerpo.appendChild(restablecer);
+    const elegidas = await ventana({
+      titulo: "▦ Columnas",
+      cuerpo,
+      aceptar: "Guardar",
+      alAceptar: () => {
+        const marcadas = [...lista.querySelectorAll("input:checked")].map((x) => x.value);
+        if (!marcadas.length) return (avisar("Elige al menos una columna."), false);
+        if (marcadas.length > 15) return (avisar("Máximo 15 columnas."), false);
+        return marcadas;
+      },
+    });
+    if (!elegidas) return;
+    const deSiempre = d.campos.filter((c) => c.enLista).map((c) => c.campo);
+    const iguales = elegidas.length === deSiempre.length && elegidas.every((x) => deSiempre.includes(x));
+    try {
+      // En el orden de la tabla (principales primero, luego como en Airtable).
+      const orden = d.campos.map((c) => c.campo).filter((n) => elegidas.includes(n));
+      const r = await api("mrColumnasGuardar", { modulo: m.id, columnas: iguales ? [] : orden });
+      sesion.columnas = r.columnas;
+      enrutar();
+    } catch (e) {
+      avisar(e.message);
+    }
+  }
+
+  // Una fila de lista (tabla en computadora, botón en celular).
+  function celdaRegistro(c, reg, nombres) {
+    const v = reg.campos[c.campo];
+    if (c.tipo === "opcion" && v) return chip(nombreOpcion(v));
+    if (c.calculado === "mora" && reg.calc && reg.calc.mora) {
+      const s = crear("span", "", quetzales(reg.calc.total));
+      s.appendChild(crear("span", "chip c-rojo chip-mini", "mora"));
+      return s;
+    }
+    return document.createTextNode(formatear(c, v, nombres, reg.calc || {}));
+  }
+  function filaRegistro(m, columnas, reg, nombres) {
+    const ir = () => (location.hash = m.id === "alumnas" ? `#alumna/${reg.id}` : `#m/${m.id}/${reg.id}`);
+    const tr = crear("tr");
+    columnas.forEach((c) => {
+      const td = crear("td");
+      td.appendChild(celdaRegistro(c, reg, nombres));
+      tr.appendChild(td);
+    });
+    tr.addEventListener("click", ir);
+    const fm = crear("button", "fila-movil");
+    fm.type = "button";
+    const arriba = crear("div", "arriba");
+    arriba.appendChild(crear("b", "", formatear(columnas[0], reg.campos[columnas[0].campo], nombres, reg.calc)));
+    const estadoCol = columnas.find((c) => c.campo === "ESTADO" || c.campo === "ESTADO REVISION");
+    if (estadoCol && reg.campos[estadoCol.campo]) arriba.appendChild(chip(nombreOpcion(reg.campos[estadoCol.campo])));
+    fm.appendChild(arriba);
+    fm.appendChild(crear("small", "", columnas.slice(1).filter((c) => c !== estadoCol).map((c) => formatear(c, reg.campos[c.campo], nombres, reg.calc || {})).filter((x) => x !== "—").join(" · ")));
+    fm.addEventListener("click", ir);
+    return { tr, fm };
+  }
+  // Tabla corta dentro de una ficha (abonos de un pago especial, pagos
+  // especiales de una alumna). sinCampo: la columna que ya se sabe.
+  function tablaRegistros(m, registros, nombres, { sinCampo = "", vacio = "No hay nada todavía." } = {}) {
+    const caja = crear("div");
+    if (!registros.length) {
+      caja.appendChild(crear("div", "vacio", vacio));
+      return caja;
+    }
+    const columnas = m.campos.filter((c) => c.enLista && c.campo !== sinCampo);
+    const tabla = crear("table");
+    const thead = crear("thead");
+    const trh = crear("tr");
+    columnas.forEach((c) => trh.appendChild(crear("th", "", c.etiqueta)));
+    thead.appendChild(trh);
+    tabla.appendChild(thead);
+    const tbody = crear("tbody");
+    const movil = crear("div", "lista-movil");
+    registros.forEach((reg) => {
+      const { tr, fm } = filaRegistro(m, columnas, reg, nombres);
+      tbody.appendChild(tr);
+      movil.appendChild(fm);
+    });
+    tabla.appendChild(tbody);
+    caja.appendChild(tabla);
+    caja.appendChild(movil);
+    return caja;
   }
 
   // ---------- Ficha (ver, editar, crear) ----------
@@ -857,6 +997,13 @@
           d.appendChild(crear("span", "valor", formatear(c, v, estado.nombres, reg.calc || {})));
         }
         if (c.ayuda) d.appendChild(crear("span", "ayuda", c.ayuda));
+        // Un dato que viene de otra ficha (el NIT de la alumna): enlace para cambiarlo allá.
+        const idOrigen = c.editarEn && (reg.campos[c.editarEn] || [])[0];
+        if (idOrigen) {
+          const a = crear("a", "enlace enlace-chico", "✏️ Cambiarlo en la ficha de la alumna →");
+          a.href = `#alumna/${idOrigen}?pestana=datos`;
+          d.appendChild(a);
+        }
         caja.appendChild(d);
       });
       const botones = crear("div", "ficha-botones");
@@ -893,7 +1040,11 @@
         botones.appendChild(b);
       }
       if (botones.children.length) caja.appendChild(botones);
+      // Buscador de campos (arriba) y «📂 Más campos» (abajo).
+      caja.insertBefore(buscadorCampos(caja, () => mas.abrir()), caja.firstChild);
+      caja.appendChild(mas.nodo());
     };
+    const mas = seccionMasCampos(m, () => estado.registro.id);
 
     const pintarEdicion = () => {
       vistaActual.editando = true;
@@ -966,6 +1117,7 @@
           Object.assign(estado.nombres, r.nombres);
           avisar(creando ? "✅ Creado." : "✅ Guardado.");
           if (alGuardar) return alGuardar(estado.registro);
+          mas.olvidar();
           pintarLectura();
         } catch (e) {
           msg.textContent = e.message;
@@ -993,7 +1145,193 @@
     };
     if (creando) pintarEdicion();
     else pintarLectura();
-    return { pintarLectura };
+    // Al recargar por cambios de otros, «Más campos» se vuelve a pedir.
+    return {
+      pintarLectura: () => {
+        mas.olvidar();
+        pintarLectura();
+      },
+    };
+  }
+
+  const sinTildes = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+  // Filtra los campos de la ficha por nombre (también los de «Más campos»).
+  function buscadorCampos(caja, abrirMas) {
+    const i = crear("input", "campo buscar-campo");
+    i.type = "search";
+    i.placeholder = "🔎 Buscar un campo por nombre…";
+    i.setAttribute("aria-label", "Buscar un campo");
+    const filtrar = () => {
+      const t = sinTildes(i.value.trim());
+      caja.querySelectorAll(".ficha-campo").forEach((d) => {
+        const et = d.querySelector(".etiqueta");
+        d.hidden = Boolean(t) && !sinTildes(et ? et.textContent : "").includes(t);
+      });
+    };
+    i.addEventListener("input", () => {
+      if (i.value.trim()) abrirMas(filtrar);
+      filtrar();
+    });
+    caja.filtrarCampos = filtrar;
+    return i;
+  }
+
+  // «📂 Más campos»: todos los campos de la tabla que no son los principales.
+  // Se piden al Worker solo al abrir la sección (y se recuerdan en la ficha).
+  function seccionMasCampos(m, idDe) {
+    let datos = null;
+    let abierto = false;
+    let nodoActual = null;
+    let alCargar = [];
+    const cargar = async (cuerpo) => {
+      cuerpo.innerHTML = "";
+      cuerpo.appendChild(crear("p", "sub", "Cargando todos los campos…"));
+      try {
+        datos = await api("mrMasCampos", { modulo: m.id, id: idDe() });
+        pintarLecturaMas(cuerpo);
+      } catch (e) {
+        cuerpo.innerHTML = "";
+        cuerpo.appendChild(crear("p", "mensaje error", e.message));
+      }
+      alCargar.splice(0).forEach((f) => f());
+    };
+    const reg = () => ({ id: idDe(), campos: datos.valores });
+    const pintarLecturaMas = (cuerpo) => {
+      cuerpo.innerHTML = "";
+      if (!datos.campos.length) return cuerpo.appendChild(crear("p", "sub", "Esta tabla no tiene más campos."));
+      datos.campos.forEach((c) => {
+        const d = crear("div", "ficha-campo");
+        const et = crear("span", "etiqueta", c.etiqueta);
+        const n = datos.niveles[c.campo] || "no";
+        if (n === "no") et.appendChild(crear("span", "candado", "  🔒"));
+        if (n === "direccion") et.appendChild(crear("span", "candado", "  🔐 con Clave de Dirección"));
+        d.appendChild(et);
+        const v = datos.valores[c.campo];
+        if (c.tipo === "adjuntos") d.appendChild(cajaAdjuntos(m, c, reg(), false));
+        else if (c.tipo === "secreto") d.appendChild(crear("span", "valor", v ? "•••••• (oculto)" : "—"));
+        else if (c.tipo === "opcion" && v) d.appendChild(chip(nombreOpcion(v)));
+        else d.appendChild(crear("span", "valor", formatear(c, v, datos.nombres)));
+        if (c.aviso) d.appendChild(crear("span", "aviso-campo", "⚠️ " + c.aviso));
+        if (c.motivo) d.appendChild(crear("span", "ayuda", c.motivo));
+        cuerpo.appendChild(d);
+      });
+      if (datos.campos.some((c) => (datos.niveles[c.campo] || "no") !== "no")) {
+        const b = crear("button", "btn btn-borde", "✏️ Editar estos campos");
+        b.type = "button";
+        b.addEventListener("click", () => pintarEdicionMas(cuerpo));
+        const fila = crear("div", "ficha-botones");
+        fila.appendChild(b);
+        cuerpo.appendChild(fila);
+      }
+      // De dónde salió la lista: "airtable" (al día) o "respaldo" (copia guardada).
+      cuerpo.appendChild(
+        crear("p", "ayuda origen-esquema", datos.esquema === "airtable" ? "Campos al día con Airtable (airtable)." : "Lista de campos guardada el 28 nov (respaldo): un campo nuevo de Airtable todavía no sale aquí.")
+      );
+      const caja = cuerpo.closest(".ficha");
+      if (caja && caja.filtrarCampos) caja.filtrarCampos();
+    };
+    const pintarEdicionMas = (cuerpo) => {
+      vistaActual.editando = true;
+      cuerpo.innerHTML = "";
+      const entradas = new Map();
+      datos.campos.forEach((c) => {
+        const n = datos.niveles[c.campo] || "no";
+        if (n === "no") return; // en edición solo los que se pueden cambiar
+        const d = crear("div", "ficha-campo");
+        d.appendChild(crear("label", "etiqueta", c.etiqueta + (n === "direccion" ? " 🔐" : "")));
+        const original = valorEditable(c, datos.valores[c.campo]);
+        const el = editorDe(m, c, original, datos.nombres);
+        entradas.set(c.campo, { c, el, original, nivel: n });
+        d.appendChild(el.nodo);
+        if (c.tipo === "secreto") d.appendChild(crear("span", "ayuda", "Nunca se muestra. Escribe uno nuevo solo si lo quieres reemplazar."));
+        if (c.aviso) d.appendChild(crear("span", "aviso-campo", "⚠️ " + c.aviso));
+        cuerpo.appendChild(d);
+      });
+      const msg = crear("p", "mensaje");
+      const botones = crear("div", "ficha-botones");
+      const g = crear("button", "btn btn-rosa", "Guardar");
+      g.type = "button";
+      const x = crear("button", "btn btn-borde", "Cancelar");
+      x.type = "button";
+      x.addEventListener("click", () => {
+        vistaActual.editando = false;
+        pintarLecturaMas(cuerpo);
+      });
+      botones.appendChild(g);
+      botones.appendChild(x);
+      cuerpo.appendChild(msg);
+      cuerpo.appendChild(botones);
+      g.addEventListener("click", async () => {
+        const cambios = {};
+        const antes = {};
+        let pideDireccion = false;
+        const confirmaciones = [];
+        entradas.forEach(({ c, el, original, nivel: n }, campo) => {
+          const v = el.valor();
+          if (JSON.stringify(v) === JSON.stringify(original)) return;
+          if (c.tipo === "secreto" && v === "") return;
+          cambios[campo] = v;
+          if (c.tipo !== "secreto") antes[campo] = datos.valores[campo] ?? "";
+          if (n === "direccion") pideDireccion = true;
+          if (c.confirmar) confirmaciones.push(c);
+        });
+        if (!Object.keys(cambios).length) {
+          vistaActual.editando = false;
+          return pintarLecturaMas(cuerpo);
+        }
+        for (const c of confirmaciones) {
+          const ok = await ventana({ titulo: `⚠️ Cambiar ${c.etiqueta.toLowerCase()}`, cuerpo: textoConSaltos(c.confirmar), aceptar: "Sí, cambiar" });
+          if (!ok) return;
+        }
+        let claveDireccion;
+        if (pideDireccion) {
+          claveDireccion = await pedirClaveDireccion("Algunos de estos cambios piden la Clave de Dirección.");
+          if (!claveDireccion) return;
+        }
+        g.disabled = true;
+        msg.className = "mensaje";
+        msg.textContent = "Guardando…";
+        try {
+          await api("mrGuardar", { modulo: m.id, id: idDe(), cambios, antes, claveDireccion });
+          avisar("✅ Guardado.");
+          vistaActual.editando = false;
+          await cargar(cuerpo);
+        } catch (e) {
+          msg.textContent = e.message;
+          msg.className = "mensaje error";
+          g.disabled = false;
+        }
+      });
+    };
+    return {
+      // Se vuelve a pintar con la ficha; lo ya cargado se conserva.
+      nodo() {
+        const det = crear("details", "mas-campos");
+        const sum = crear("summary", "", "📂 Más campos");
+        sum.appendChild(crear("small", "", "  todos los demás campos de la tabla, como en Airtable"));
+        det.appendChild(sum);
+        const cuerpo = crear("div", "mas-cuerpo");
+        det.appendChild(cuerpo);
+        det.open = abierto;
+        det.addEventListener("toggle", () => {
+          abierto = det.open;
+          if (det.open && !datos) cargar(cuerpo);
+        });
+        if (abierto && datos) pintarLecturaMas(cuerpo);
+        else if (abierto) cargar(cuerpo);
+        nodoActual = det;
+        return det;
+      },
+      abrir(despues) {
+        if (despues) alCargar.push(despues);
+        if (nodoActual && !nodoActual.open) nodoActual.open = true; // dispara la carga
+        else if (datos) alCargar.splice(0).forEach((f) => f());
+      },
+      olvidar() {
+        datos = null;
+      },
+    };
   }
 
   function textoConSaltos(texto) {
@@ -1019,6 +1357,17 @@
       });
       el.value = original;
       return { nodo: el, valor: () => el.value };
+    }
+    // Selección múltiple en Airtable que se usa como una sola (FACTURA).
+    if (c.tipo === "opciones" && c.una) {
+      const el = crear("select", "campo");
+      ["", ...(c.opciones || [])].forEach((o) => {
+        const op = crear("option", "", o || "—");
+        op.value = o;
+        el.appendChild(op);
+      });
+      el.value = Array.isArray(original) ? original[0] || "" : original || "";
+      return { nodo: el, valor: () => (el.value ? [el.value] : []) };
     }
     if (c.tipo === "opciones") {
       const caja = crear("div", "casillas");
@@ -1215,8 +1564,9 @@
     caja.appendChild(crear("p", "sub", "Cargando…"));
     vista.appendChild(caja);
     let estado;
+    let r;
     try {
-      const r = await api("mrRegistro", { modulo: m.id, id });
+      r = await api("mrRegistro", { modulo: m.id, id });
       estado = { registro: r.registros[0], nombres: r.nombres || {} };
     } catch (e) {
       caja.innerHTML = "";
@@ -1226,18 +1576,39 @@
     const titulo = () => (fila.querySelector("h1").textContent = formatear(m.campos.find((c) => c.campo === m.titulo) || { tipo: "texto" }, estado.registro.campos[m.titulo], estado.nombres) || m.nombre);
     titulo();
     const ficha = pintarFicha(caja, m, estado);
+    // Los abonos de un pago especial, debajo de su ficha.
+    const relacion = crear("section", "relacionados");
+    vista.appendChild(relacion);
+    const pintarRelacionados = (rel) => {
+      relacion.innerHTML = "";
+      const mR = rel && modulos.get(rel.modulo);
+      if (!mR) return;
+      vistaActual.escucha = [m.id, mR.id];
+      const cab = crear("div", "titulo-fila");
+      cab.appendChild(crear("h2", "", `${mR.icono} ${mR.nombre} (${rel.registros.length})`));
+      if (mR.crear && rel.nuevo) {
+        const b = crear("a", "btn btn-rosa", TITULOS_NUEVO[mR.id] || "➕ Nuevo");
+        b.href = `#m/${mR.id}/nuevo?${rel.nuevo}=${id}&nombre=${encodeURIComponent(fila.querySelector("h1").textContent)}`;
+        cab.appendChild(b);
+      }
+      relacion.appendChild(cab);
+      const campoPadre = mR.campos.find((c) => c.vinculo === m.id);
+      relacion.appendChild(tablaRegistros(mR, rel.registros, estado.nombres, { sinCampo: campoPadre ? campoPadre.campo : "", vacio: "Todavía no tiene." }));
+    };
+    pintarRelacionados(r.relacionados);
     vistaActual.recargar = async () => {
       if (vistaActual.editando) return ($("avisoNuevo").hidden = false);
-      const r = await api("mrRegistro", { modulo: m.id, id });
-      estado.registro = r.registros[0];
-      Object.assign(estado.nombres, r.nombres);
+      const r2 = await api("mrRegistro", { modulo: m.id, id });
+      estado.registro = r2.registros[0];
+      Object.assign(estado.nombres, r2.nombres);
       titulo();
       ficha.pintarLectura();
+      pintarRelacionados(r2.relacionados);
     };
   }
 
   function verNuevo(vista, m, params) {
-    const titulos = { alumnas: "➕ Nueva alumna", pagos: "➕ Nuevo pago", ingresos: "➕ Nuevo ingreso", cortesPos: "🏧 Registrar corte" };
+    const titulos = TITULOS_NUEVO;
     const ayuda = m.id === "cortesPos" ? "Queda con la fecha y hora de este momento. La nota es opcional." : "Los campos con * son obligatorios.";
     encabezado(vista, titulos[m.id] || `➕ ${m.nombre}`, ayuda, { texto: m.nombre, ruta: `#m/${m.id}` });
     const caja = crear("div", "ficha");
@@ -1254,18 +1625,46 @@
       prellenado.ESTADO = "PENDIENTE";
     }
     if (m.id === "alumnas") prellenado.ESTADO = "ACTIVA";
+    if (m.id === "pagosEspeciales") {
+      if (/^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
+        prellenado.ALUMNA = [alumna];
+        nombres[alumna] = params.get("nombre") || "Alumna";
+      }
+      const anio = hoyGuatemala().slice(0, 4);
+      if ((m.campos.find((c) => c.campo === "AÑO") || {}).opciones?.includes(anio)) prellenado["AÑO"] = anio;
+    }
+    if (m.id === "abonos") {
+      // Desde la ficha del pago especial; la alumna la pone el Worker.
+      const pe = params.get("pagoEspecial");
+      if (/^rec[A-Za-z0-9]{14}$/.test(pe || "")) {
+        prellenado["PAGO ESPECIAL"] = [pe];
+        nombres[pe] = params.get("nombre") || "Pago especial";
+      }
+      // Lo que cobra Recepción ya está revisado.
+      prellenado["ESTADO REVISION"] = "Confirmado";
+    }
+    if (m.id === "ebiLink") {
+      if (/^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
+        prellenado.ALUMNAS = [alumna];
+        nombres[alumna] = params.get("nombre") || "Alumna";
+      }
+      prellenado.FECHA = hoyGuatemala();
+    }
     if (m.id === "ingresos") prellenado["FECHA DE PAGO"] = hoyGuatemala();
     pintarFicha(caja, m, { registro: { campos: {}, niveles: m.nivelesAlCrear }, nombres }, {
       creando: true,
       prellenado,
-      alGuardar: (reg) => (location.hash = m.id === "alumnas" ? `#alumna/${reg.id}` : `#m/${m.id}/${reg.id}`),
+      // Un abono desde su pago especial vuelve al pago especial (ahí se ve el saldo).
+      alGuardar: (reg) =>
+        (location.hash =
+          m.id === "alumnas" ? `#alumna/${reg.id}` : m.id === "abonos" && prellenado["PAGO ESPECIAL"] ? `#m/pagosEspeciales/${prellenado["PAGO ESPECIAL"][0]}` : `#m/${m.id}/${reg.id}`),
     });
   }
 
   // ---------- Ficha de alumna (todo junto) ----------
-  async function verFichaAlumna(vista, id) {
+  async function verFichaAlumna(vista, id, params = new URLSearchParams()) {
     marcarMenu("alumnas");
-    vistaActual.escucha = ["alumnas", "pagos"];
+    vistaActual.escucha = ["alumnas", "pagos", "pagosEspeciales"];
     const m = modulos.get("alumnas");
     const mP = modulos.get("pagos");
     const fila = encabezado(vista, "👧 Alumna", "", { texto: "Alumnas", ruta: "#m/alumnas" });
@@ -1328,7 +1727,7 @@
     const pestanas = [
       { id: "pagos", texto: `💳 Mensualidades (${d.pagos.length})` },
       { id: "datos", texto: "📝 Datos" },
-      { id: "especiales", texto: `🧾 Pagos especiales y abonos (${d.conteos.pagosEspeciales + d.conteos.abonos})`, fase: 3 },
+      { id: "especiales", texto: `🧾 Pagos especiales (${(d.pagosEspeciales || []).length})` },
       { id: "asistencia", texto: `✅ Asistencia (${d.conteos.asistencias})`, fase: 4 },
       { id: "uniformes", texto: `👕 Uniformes (${d.conteos.uniformes})`, fase: 6 },
     ];
@@ -1342,6 +1741,16 @@
         pintarFicha(caja, m, { registro: a, nombres: d.nombres }, { alGuardar: () => enrutar() });
       } else if (pid === "pagos") {
         contenido.appendChild(listaPagosAlumna(mP, d));
+      } else if (pid === "especiales" && modulos.has("pagosEspeciales")) {
+        const mPE = modulos.get("pagosEspeciales");
+        if (mPE.crear) {
+          const b = crear("a", "btn btn-borde", TITULOS_NUEVO.pagosEspeciales);
+          b.href = `#m/pagosEspeciales/nuevo?alumna=${a.id}&nombre=${encodeURIComponent(nombre)}`;
+          const fila2 = crear("div", "acciones-pestana");
+          fila2.appendChild(b);
+          contenido.appendChild(fila2);
+        }
+        contenido.appendChild(tablaRegistros(mPE, d.pagosEspeciales || [], d.nombres, { sinCampo: "ALUMNA", vacio: "Esta alumna no tiene pagos especiales." }));
       } else {
         const v = crear("div", "vacio");
         v.appendChild(crear("p", "", `Esta parte de la ficha llega en la Fase ${p.fase}.`));
@@ -1357,7 +1766,7 @@
     });
     cuerpo.appendChild(pest);
     cuerpo.appendChild(contenido);
-    abrir("pagos");
+    abrir(pestanas.some((p) => p.id === params.get("pestana")) ? params.get("pestana") : "pagos");
     vistaActual.recargar = () => (vistaActual.editando ? ($("avisoNuevo").hidden = false) : enrutar());
   }
 

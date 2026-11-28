@@ -184,3 +184,16 @@ tr:last-child td{ border-bottom:0; }
 /* ===== Fase 2 ===== */
 .total-lista{ font-weight:800; color:var(--texto); margin:0 0 10px; font-size:15px; }
 .t-alerta{ border-color:#ffd0d0; background:#fff7f7; } .t-alerta .t-num{ color:var(--rojo); }
+/* ===== Fase 3 ===== */
+.relacionados{ margin-top:22px; max-width:960px; }
+.relacionados h2{ font-size:18px; margin:0; }
+.acciones-pestana{ display:flex; justify-content:flex-end; margin:0 0 10px; }
+.enlace-chico{ font-size:13px; font-weight:600; margin-top:4px; align-self:flex-start; }
+/* ===== Más campos y columnas ===== */
+.buscar-campo{ margin-bottom:14px; }
+.mas-campos{ margin-top:18px; border-top:1px dashed var(--borde,#f6d3e6); padding-top:12px; }
+.mas-campos > summary{ cursor:pointer; font-weight:800; font-size:16px; padding:6px 0; list-style-position:inside; }
+.mas-campos > summary small{ font-weight:500; color:var(--suave); font-size:12.5px; }
+.mas-cuerpo{ display:flex; flex-direction:column; }
+.columnas-lista{ max-height:50vh; overflow:auto; display:flex; flex-direction:column; gap:4px; margin:10px 0; }
+.columnas-lista .etiqueta{ margin:8px 0 2px; }
