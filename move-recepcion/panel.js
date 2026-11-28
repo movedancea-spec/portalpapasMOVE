@@ -57,6 +57,7 @@
     alumnas: "➕ Nueva alumna", pagos: "➕ Nuevo pago", ingresos: "➕ Nuevo ingreso", cortesPos: "🏧 Registrar corte",
     pagosEspeciales: "➕ Nuevo pago especial", abonos: "➕ Registrar abono", ebiLink: "➕ Nuevo pago EBI",
     asistencia: "✅ Marcar asistencia",
+    pruebas: "➕ Nueva clase de prueba", prospectos: "➕ Nuevo prospecto",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -530,7 +531,7 @@
     const pintores = {
       asistencias: pintarTarjetaAsistencias, cumpleanos: pintarTarjetaCumpleanos, mensualidades: pintarTarjetaMensualidades,
       pagosLink: pintarTarjetaPagosLink, mensajesMaestras: pintarTarjetaMensajes, ingresos: pintarTarjetaIngresos, cortePos: pintarTarjetaCortePos,
-      porRevisar: pintarTarjetaPorRevisar,
+      porRevisar: pintarTarjetaPorRevisar, pruebas: pintarTarjetaPruebas, prospectos: pintarTarjetaProspectos,
     };
     nodos.forEach((a, id) => {
       const def = porId.get(id);
@@ -635,6 +636,22 @@
     ]);
   }
 
+  function pintarTarjetaPruebas(a, d) {
+    a.href = `#m/pruebas?${encodeURIComponent("FECHA CLASE PRUEBA")}=${d.fechaHoy}`;
+    const filas = d.lista.map((x) => [`${x.nombre}${x.clase ? " · " + x.clase : ""}`, `${x.hoy ? "hoy" : "mañana"}${x.hora ? " " + x.hora : ""}`]);
+    if (!filas.length) filas.push(["No hay clases de prueba hoy ni mañana."]);
+    if (d.sinReporte) filas.push(["Reportes por mandar (14 días)", String(d.sinReporte)]);
+    reemplazarCuerpo(a, [crear("span", "t-num", String(d.hoy)), crear("span", "t-det", `hoy · ${d.manana} mañana`), miniLista(filas), crear("span", "t-ir", "Ver clases de prueba →")]);
+  }
+
+  function pintarTarjetaProspectos(a, d) {
+    a.href = "#m/prospectos";
+    if (d.porSeguir) a.classList.add("t-aviso");
+    const filas = d.lista.map((x) => [x.nombre, x.fecha === hoyGuatemala() ? "hoy" : formatear({ tipo: "fecha" }, x.fecha)]);
+    if (!filas.length) filas.push(["Nadie para seguir hoy."]);
+    reemplazarCuerpo(a, [crear("span", "t-num", String(d.porSeguir)), crear("span", "t-det", "con seguimiento para hoy o atrasado"), miniLista(filas), crear("span", "t-ir", "Ver prospectos →")]);
+  }
+
   function pintarTarjetaMensajes(a, d) {
     if (d.sinContestar) a.classList.add("t-aviso");
     reemplazarCuerpo(a, [
@@ -737,7 +754,8 @@
         const i = crear("input", "campo campo-corto");
         i.type = "date";
         i.setAttribute("aria-label", f.etiqueta);
-        i.value = f.porDefecto === "hoy" ? hoyGuatemala() : "";
+        const delLink = params.get(f.campo);
+        i.value = /^\d{4}-\d{2}-\d{2}$/.test(delLink || "") ? delLink : f.porDefecto === "hoy" ? hoyGuatemala() : "";
         elegidos[f.campo] = i.value;
         i.addEventListener("change", () => {
           elegidos[f.campo] = i.value;
@@ -1062,6 +1080,36 @@
           }
         });
         botones.appendChild(g);
+      }
+      // Clase de prueba: mandar el reporte de la maestra a la familia (marca
+      // «ENVIAR»; la automatización manda el WhatsApp).
+      if (m.id === "pruebas" && reg.campos["REPORTE YA ENVIADO"] !== true) {
+        const r = crear("button", "btn btn-rosa", "📄 Mandar reporte a la familia");
+        r.type = "button";
+        r.addEventListener("click", async () => {
+          const ok = await ventana({
+            titulo: "📄 Mandar reporte",
+            cuerpo: `Se manda por WhatsApp al ${reg.campos.TELEFONO || "teléfono de la ficha"} con lo que llenó la maestra (sin los comentarios internos).`,
+            aceptar: "Mandar",
+          });
+          if (!ok) return;
+          r.disabled = true;
+          try {
+            await api("mrMandarReportePrueba", { id: reg.id });
+            avisar("✅ Se está mandando. En un momento queda «Reporte enviado».");
+          } catch (e) {
+            avisar(e.message);
+            r.disabled = false;
+          }
+        });
+        botones.appendChild(r);
+      }
+      if (m.id === "prospectos" && /^https:\/\//.test(String(reg.campos["LINK WHATSAPP"] || ""))) {
+        const w = crear("a", "btn btn-borde", "💬 Abrir WhatsApp");
+        w.href = reg.campos["LINK WHATSAPP"];
+        w.target = "_blank";
+        w.rel = "noopener";
+        botones.appendChild(w);
       }
       if (m.borrar) {
         const b = crear("button", "btn btn-peligro", "🗑 Borrar");
@@ -1696,6 +1744,7 @@
       }
       prellenado.ESTADO = "✅ Presente";
     }
+    if (m.id === "prospectos") prellenado.FECHA = hoyGuatemala();
     if (m.id === "ebiLink") {
       if (/^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
         prellenado.ALUMNAS = [alumna];
