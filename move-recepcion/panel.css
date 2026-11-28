@@ -238,3 +238,7 @@ td.fallo{ background:#fff3f3; }
 .editar-movil{ position:absolute; right:8px; top:8px; border:0; background:#fff; border-radius:10px; padding:6px 8px; font-size:16px; box-shadow:0 1px 3px rgba(0,0,0,.12); }
 .vistas .orden-fila .btn-enlace{ text-align:left; }
 .fila-movil-caja .fila-movil{ padding-right:52px; }
+/* ===== Varias filas ===== */
+.col-abrir{ width:52px; white-space:nowrap; }
+.col-abrir .sel-fila, .col-abrir input[type=checkbox]{ margin-right:6px; vertical-align:middle; }
+.barra-seleccion{ position:sticky; top:72px; z-index:5; display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#fff7fb; border:2px solid var(--rosa,#ef4b9b); border-radius:14px; padding:8px 12px; margin:0 0 10px; font-weight:700; }

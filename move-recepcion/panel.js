@@ -1185,6 +1185,24 @@
     vista.appendChild(barra);
     const resumenFiltro = crear("p", "resumen-filtro");
     vista.appendChild(resumenFiltro);
+    // Varias filas: «Cambiar un campo» (solo campos sin candado ni ⚠️).
+    const seleccion = new Set();
+    const barraSel = crear("div", "barra-seleccion");
+    barraSel.hidden = true;
+    const textoSel = crear("span", "");
+    const bCambiar = crear("button", "btn btn-rosa btn-chico", "✏️ Cambiar un campo");
+    bCambiar.type = "button";
+    const bSoltar = crear("button", "btn-enlace", "Quitar selección");
+    bSoltar.type = "button";
+    barraSel.appendChild(textoSel);
+    barraSel.appendChild(bCambiar);
+    barraSel.appendChild(bSoltar);
+    vista.appendChild(barraSel);
+    const pintarSeleccion = () => {
+      barraSel.hidden = !seleccion.size;
+      textoSel.textContent = `${seleccion.size} fila${seleccion.size === 1 ? "" : "s"} elegida${seleccion.size === 1 ? "" : "s"}`;
+      document.querySelectorAll(".sel-fila").forEach((x) => (x.checked = seleccion.has(x.value)));
+    };
 
     // Columnas: las que eligió la persona («▦ Columnas») o las de siempre.
     const elegidas = ((sesion.columnas || {})[m.id] || []).filter(Boolean);
@@ -1194,7 +1212,13 @@
     const tabla = crear("table", "tabla-editable");
     const thead = crear("thead");
     const trh = crear("tr");
-    trh.appendChild(crear("th", "col-abrir", ""));
+    const thSel = crear("th", "col-abrir");
+    const todasSel = crear("input");
+    todasSel.type = "checkbox";
+    todasSel.title = "Elegir las filas de la lista (máximo 50)";
+    todasSel.setAttribute("aria-label", "Elegir todas las filas");
+    thSel.appendChild(todasSel);
+    trh.appendChild(thSel);
     columnas.forEach((c) => {
       const th = crear("th", "", c.etiqueta);
       if (c.aviso || c.confirmar) {
@@ -1248,7 +1272,71 @@
       }
     };
 
-    const ctx = { m, columnas, nombres };
+    const ctx = { m, columnas, nombres, seleccion, alElegir: pintarSeleccion };
+    todasSel.addEventListener("change", () => {
+      if (todasSel.checked) {
+        [...tbody.querySelectorAll(".sel-fila")].slice(0, 50).forEach((x) => seleccion.add(x.value));
+        if (tbody.querySelectorAll(".sel-fila").length > 50) avisar("Se eligieron las primeras 50 (máximo).");
+      } else seleccion.clear();
+      pintarSeleccion();
+    });
+    bSoltar.addEventListener("click", () => {
+      seleccion.clear();
+      todasSel.checked = false;
+      pintarSeleccion();
+    });
+    bCambiar.addEventListener("click", async () => {
+      const elegibles = m.campos.filter((c) => c.varias);
+      if (!elegibles.length) return avisar("En esta sección no hay campos que se cambien a varias filas.");
+      const cuerpo = crear("div", "ficha");
+      const s = crear("select", "campo");
+      elegibles.forEach((c) => {
+        const o = crear("option", "", c.etiqueta);
+        o.value = c.campo;
+        s.appendChild(o);
+      });
+      const lugar = crear("div", "ficha-campo");
+      let editor = null;
+      const ponerEditor = () => {
+        const c = elegibles.find((x) => x.campo === s.value);
+        lugar.innerHTML = "";
+        lugar.appendChild(crear("label", "etiqueta", "Nuevo valor"));
+        editor = { c, el: editorDe(m, c, valorEditable(c, null), nombres) };
+        lugar.appendChild(editor.el.nodo);
+      };
+      s.addEventListener("change", ponerEditor);
+      cuerpo.appendChild(crear("label", "etiqueta", "Campo"));
+      cuerpo.appendChild(s);
+      cuerpo.appendChild(lugar);
+      cuerpo.appendChild(crear("p", "ayuda", "Solo aparecen los campos sin candado ni ⚠️. Las filas que pidan la Clave de Dirección se saltan."));
+      ponerEditor();
+      const elegido = await ventana({ titulo: `✏️ Cambiar ${seleccion.size} filas`, cuerpo, aceptar: "Seguir", alAceptar: () => ({ c: editor.c, valor: editor.el.valor() }) });
+      if (!elegido) return;
+      const valorTexto = formatear(elegido.c, elegido.valor, nombres);
+      const ok = await ventana({
+        titulo: "¿Seguro?",
+        cuerpo: `Cambiar «${elegido.c.etiqueta}» a «${valorTexto}» en ${seleccion.size} fila${seleccion.size === 1 ? "" : "s"}. Queda en el historial, una línea por fila.`,
+        aceptar: `Sí, cambiar ${seleccion.size}`,
+      });
+      if (!ok) return;
+      bCambiar.disabled = true;
+      textoSel.textContent = "Guardando…";
+      try {
+        const r = await api("mrGuardarVarios", { modulo: m.id, ids: [...seleccion], campo: elegido.c.campo, valor: elegido.valor });
+        let texto = `✅ Cambiadas: ${r.cambiados}` + (r.sinCambio ? ` · ya lo tenían: ${r.sinCambio}` : "");
+        if (r.saltados.length) texto += ` · saltadas: ${r.saltados.length} (${r.saltados[0].motivo})`;
+        avisar(texto);
+        seleccion.clear();
+        todasSel.checked = false;
+        pintarSeleccion();
+        cargar(true);
+      } catch (e) {
+        avisar("⚠️ " + e.message);
+        pintarSeleccion();
+      } finally {
+        bCambiar.disabled = false;
+      }
+    });
     const cargar = async (desdeCero) => {
       const n = ++pedido;
       if (desdeCero) cursor = "";
@@ -1401,6 +1489,23 @@
     const { m, columnas, nombres } = ctx;
     const tr = crear("tr");
     const abrir = crear("td", "col-abrir");
+    if (ctx.seleccion) {
+      const sel = crear("input", "sel-fila");
+      sel.type = "checkbox";
+      sel.value = reg.id;
+      sel.checked = ctx.seleccion.has(reg.id);
+      sel.setAttribute("aria-label", "Elegir esta fila");
+      sel.addEventListener("change", () => {
+        if (sel.checked && ctx.seleccion.size >= 50) {
+          sel.checked = false;
+          return avisar("Máximo 50 filas a la vez.");
+        }
+        if (sel.checked) ctx.seleccion.add(reg.id);
+        else ctx.seleccion.delete(reg.id);
+        ctx.alElegir();
+      });
+      abrir.appendChild(sel);
+    }
     const a = crear("a", "abrir-ficha", "↗");
     a.href = m.id === "alumnas" ? `#alumna/${reg.id}` : `#m/${m.id}/${reg.id}`;
     a.title = "Abrir la ficha";
