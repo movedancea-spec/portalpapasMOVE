@@ -56,6 +56,7 @@
   const TITULOS_NUEVO = {
     alumnas: "➕ Nueva alumna", pagos: "➕ Nuevo pago", ingresos: "➕ Nuevo ingreso", cortesPos: "🏧 Registrar corte",
     pagosEspeciales: "➕ Nuevo pago especial", abonos: "➕ Registrar abono", ebiLink: "➕ Nuevo pago EBI",
+    asistencia: "✅ Marcar asistencia",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -156,6 +157,36 @@
       const primero = c.querySelector("input,textarea,select");
       if (primero) setTimeout(() => primero.focus(), 30);
     });
+  }
+
+  // ---------- Permisos por persona ----------
+  // Lo que pide la Clave de Dirección se puede hacer con un permiso de la
+  // persona (lo da Dirección en 👤 Personas). Decide SIEMPRE el Worker: si
+  // responde que hace falta la clave, se pide y se reintenta una vez.
+  const tengoPermiso = (id) => {
+    const p = (sesion && sesion.permisos) || [];
+    return p.includes("todo") || p.includes(id);
+  };
+  const permisosPosibles = (m, c) => (c && c.extra ? [`${m.id}.masCampos`, `${m.id}.registro`] : [`${m.id}.campo:${c.campo}`, `${m.id}.registro`]);
+  const cubre = (m, c) => permisosPosibles(m, c).some(tengoPermiso);
+  const etiquetaCandado = (m, c, n) =>
+    n === "no" ? "  🔒" : n === "direccion" ? (cubre(m, c) ? "  🔓 con tu permiso" : "  🔐 con Clave de Dirección") : "";
+  async function conClaveSiHaceFalta(motivo, pedirAntes, llamar) {
+    let clave;
+    if (pedirAntes) {
+      clave = await pedirClaveDireccion(motivo);
+      if (!clave) return null;
+    }
+    try {
+      return await llamar(clave);
+    } catch (e) {
+      if (!clave && e.status === 403 && e.datos && e.datos.claveDireccion) {
+        clave = await pedirClaveDireccion(motivo);
+        if (!clave) return null;
+        return await llamar(clave);
+      }
+      throw e;
+    }
   }
 
   function pedirClaveDireccion(motivo) {
@@ -702,7 +733,7 @@
         filtros.appendChild(l);
         return;
       }
-      if (f.tipo === "fecha") {
+      if (f.tipo === "fecha" || f.tipo === "dia") {
         const i = crear("input", "campo campo-corto");
         i.type = "date";
         i.setAttribute("aria-label", f.etiqueta);
@@ -968,8 +999,7 @@
         const d = crear("div", "ficha-campo");
         const et = crear("span", "etiqueta", c.etiqueta);
         const n = nivel(c);
-        if (n === "no") et.appendChild(crear("span", "candado", "  🔒"));
-        if (n === "direccion") et.appendChild(crear("span", "candado", "  🔐 con Clave de Dirección"));
+        if (n !== "recepcion") et.appendChild(crear("span", "candado", etiquetaCandado(m, c, n)));
         d.appendChild(et);
         const v = reg.campos[c.campo];
         if (c.tipo === "url" && v) {
@@ -1093,7 +1123,7 @@
           if (c.tipo === "secreto" && v === "") return;
           cambios[campo] = v;
           if (!creando) antes[campo] = reg.campos[campo] ?? "";
-          if (n === "direccion") pideDireccion = true;
+          if (n === "direccion" && !cubre(m, c)) pideDireccion = true;
           // La confirmación es por CAMBIAR algo que ya existía (el estado de una
           // alumna); al crear no se pregunta.
           if (c.confirmar && !creando) confirmaciones.push(c);
@@ -1103,16 +1133,17 @@
           const ok = await ventana({ titulo: `⚠️ Cambiar ${c.etiqueta.toLowerCase()}`, cuerpo: textoConSaltos(c.confirmar), aceptar: "Sí, cambiar" });
           if (!ok) return;
         }
-        let claveDireccion;
-        if (pideDireccion) {
-          claveDireccion = await pedirClaveDireccion("Algunos de estos cambios piden la Clave de Dirección.");
-          if (!claveDireccion) return;
-        }
         g.disabled = true;
         msg.className = "mensaje";
         msg.textContent = "Guardando…";
         try {
-          const r = await api("mrGuardar", { modulo: m.id, id: creando ? undefined : reg.id, cambios, antes, claveDireccion });
+          const r = await conClaveSiHaceFalta("Algunos de estos cambios piden la Clave de Dirección.", pideDireccion, (claveDireccion) =>
+            api("mrGuardar", { modulo: m.id, id: creando ? undefined : reg.id, cambios, antes, claveDireccion })
+          );
+          if (!r) {
+            msg.textContent = "";
+            return;
+          }
           estado.registro = r.registros[0];
           Object.assign(estado.nombres, r.nombres);
           avisar(creando ? "✅ Creado." : "✅ Guardado.");
@@ -1133,10 +1164,14 @@
     };
 
     const borrar = async () => {
-      const claveDireccion = await pedirClaveDireccion("Borrar no se puede deshacer. Escribe la Clave de Dirección para confirmar.");
-      if (!claveDireccion) return;
+      const conPermiso = tengoPermiso(`${m.id}.borrar`);
+      // Con su permiso igual se confirma: borrar no se puede deshacer.
+      if (conPermiso && !(await ventana({ titulo: "🗑 Borrar", cuerpo: "Borrar no se puede deshacer. ¿Seguro?", aceptar: "Sí, borrar", peligro: true }))) return;
       try {
-        await api("mrBorrar", { modulo: m.id, id: estado.registro.id, claveDireccion });
+        const r = await conClaveSiHaceFalta("Borrar no se puede deshacer. Escribe la Clave de Dirección para confirmar.", !conPermiso, (claveDireccion) =>
+          api("mrBorrar", { modulo: m.id, id: estado.registro.id, claveDireccion })
+        );
+        if (!r) return;
         avisar("🗑 Borrado.");
         location.hash = `#m/${m.id}`;
       } catch (e) {
@@ -1204,8 +1239,7 @@
         const d = crear("div", "ficha-campo");
         const et = crear("span", "etiqueta", c.etiqueta);
         const n = datos.niveles[c.campo] || "no";
-        if (n === "no") et.appendChild(crear("span", "candado", "  🔒"));
-        if (n === "direccion") et.appendChild(crear("span", "candado", "  🔐 con Clave de Dirección"));
+        if (n !== "recepcion") et.appendChild(crear("span", "candado", etiquetaCandado(m, c, n)));
         d.appendChild(et);
         const v = datos.valores[c.campo];
         if (c.tipo === "adjuntos") d.appendChild(cajaAdjuntos(m, c, reg(), false));
@@ -1273,7 +1307,7 @@
           if (c.tipo === "secreto" && v === "") return;
           cambios[campo] = v;
           if (c.tipo !== "secreto") antes[campo] = datos.valores[campo] ?? "";
-          if (n === "direccion") pideDireccion = true;
+          if (n === "direccion" && !cubre(m, c)) pideDireccion = true;
           if (c.confirmar) confirmaciones.push(c);
         });
         if (!Object.keys(cambios).length) {
@@ -1284,16 +1318,18 @@
           const ok = await ventana({ titulo: `⚠️ Cambiar ${c.etiqueta.toLowerCase()}`, cuerpo: textoConSaltos(c.confirmar), aceptar: "Sí, cambiar" });
           if (!ok) return;
         }
-        let claveDireccion;
-        if (pideDireccion) {
-          claveDireccion = await pedirClaveDireccion("Algunos de estos cambios piden la Clave de Dirección.");
-          if (!claveDireccion) return;
-        }
         g.disabled = true;
         msg.className = "mensaje";
         msg.textContent = "Guardando…";
         try {
-          await api("mrGuardar", { modulo: m.id, id: idDe(), cambios, antes, claveDireccion });
+          const r = await conClaveSiHaceFalta("Algunos de estos cambios piden la Clave de Dirección.", pideDireccion, (claveDireccion) =>
+            api("mrGuardar", { modulo: m.id, id: idDe(), cambios, antes, claveDireccion })
+          );
+          if (!r) {
+            msg.textContent = "";
+            g.disabled = false;
+            return;
+          }
           avisar("✅ Guardado.");
           vistaActual.editando = false;
           await cargar(cuerpo);
@@ -1506,11 +1542,7 @@
           const ok = await ventana({ titulo: "⚠️ Subir comprobante", cuerpo: c.aviso, aceptar: "Subir" });
           if (!ok) return;
         }
-        let claveDireccion;
-        if ((reg.niveles || {})[c.campo] === "direccion") {
-          claveDireccion = await pedirClaveDireccion("Este pago ya está PAGADO: subir un archivo pide la Clave de Dirección.");
-          if (!claveDireccion) return;
-        }
+        const pideClave = (reg.niveles || {})[c.campo] === "direccion" && !tengoPermiso(`${m.id}.registro`);
         span.textContent = "Subiendo…";
         try {
           const base64 = await new Promise((resolve, reject) => {
@@ -1519,7 +1551,13 @@
             lector.onerror = () => reject(new Error("No se pudo leer el archivo."));
             lector.readAsDataURL(archivo);
           });
-          await api("mrSubirAdjunto", { modulo: m.id, id: reg.id, campo: c.campo, archivoBase64: base64, nombre: archivo.name, claveDireccion });
+          const r = await conClaveSiHaceFalta("Este pago ya está PAGADO: subir un archivo pide la Clave de Dirección.", pideClave, (claveDireccion) =>
+            api("mrSubirAdjunto", { modulo: m.id, id: reg.id, campo: c.campo, archivoBase64: base64, nombre: archivo.name, claveDireccion })
+          );
+          if (!r) {
+            span.textContent = "⬆️ Subir comprobante";
+            return;
+          }
           avisar("✅ Archivo subido.");
           enrutar();
         } catch (e) {
@@ -1540,13 +1578,15 @@
     const valor = crear("span", "valor", reg.campos[c.campo] ? "••••••" : "—");
     caja.appendChild(valor);
     if (reg.campos[c.campo]) {
-      const b = crear("button", "btn-enlace", "Mostrar (Dirección)");
+      const conPermiso = tengoPermiso(`${m.id}.campo:${c.campo}`);
+      const b = crear("button", "btn-enlace", conPermiso ? "Mostrar (queda en el historial)" : "Mostrar (Dirección)");
       b.type = "button";
       b.addEventListener("click", async () => {
-        const claveDireccion = await pedirClaveDireccion("Ver la clave del portal queda anotado en el historial.");
-        if (!claveDireccion) return;
         try {
-          const r = await api("mrVerSecreto", { modulo: m.id, id: reg.id, campo: c.campo, claveDireccion });
+          const r = await conClaveSiHaceFalta("Ver la clave queda anotado en el historial.", !conPermiso, (claveDireccion) =>
+            api("mrVerSecreto", { modulo: m.id, id: reg.id, campo: c.campo, claveDireccion })
+          );
+          if (!r) return;
           valor.textContent = r.valor;
           b.remove();
         } catch (e) {
@@ -1609,7 +1649,12 @@
 
   function verNuevo(vista, m, params) {
     const titulos = TITULOS_NUEVO;
-    const ayuda = m.id === "cortesPos" ? "Queda con la fecha y hora de este momento. La nota es opcional." : "Los campos con * son obligatorios.";
+    const ayuda =
+      m.id === "cortesPos"
+        ? "Queda con la fecha y hora de este momento. La nota es opcional."
+        : m.id === "asistencia"
+          ? "Queda con la hora de este momento y «Cómo se marcó: RECEPCION». Cambiar la hora pide la Clave de Dirección."
+          : "Los campos con * son obligatorios.";
     encabezado(vista, titulos[m.id] || `➕ ${m.nombre}`, ayuda, { texto: m.nombre, ruta: `#m/${m.id}` });
     const caja = crear("div", "ficha");
     vista.appendChild(caja);
@@ -1643,6 +1688,14 @@
       // Lo que cobra Recepción ya está revisado.
       prellenado["ESTADO REVISION"] = "Confirmado";
     }
+    if (m.id === "asistencia") {
+      // Queda con la hora de este momento y método RECEPCION (lo pone el Worker).
+      if (/^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
+        prellenado.ALUMNA = [alumna];
+        nombres[alumna] = params.get("nombre") || "Alumna";
+      }
+      prellenado.ESTADO = "✅ Presente";
+    }
     if (m.id === "ebiLink") {
       if (/^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
         prellenado.ALUMNAS = [alumna];
@@ -1664,7 +1717,7 @@
   // ---------- Ficha de alumna (todo junto) ----------
   async function verFichaAlumna(vista, id, params = new URLSearchParams()) {
     marcarMenu("alumnas");
-    vistaActual.escucha = ["alumnas", "pagos", "pagosEspeciales"];
+    vistaActual.escucha = ["alumnas", "pagos", "pagosEspeciales", "asistencia"];
     const m = modulos.get("alumnas");
     const mP = modulos.get("pagos");
     const fila = encabezado(vista, "👧 Alumna", "", { texto: "Alumnas", ruta: "#m/alumnas" });
@@ -1728,7 +1781,7 @@
       { id: "pagos", texto: `💳 Mensualidades (${d.pagos.length})` },
       { id: "datos", texto: "📝 Datos" },
       { id: "especiales", texto: `🧾 Pagos especiales (${(d.pagosEspeciales || []).length})` },
-      { id: "asistencia", texto: `✅ Asistencia (${d.conteos.asistencias})`, fase: 4 },
+      { id: "asistencia", texto: `✅ Asistencia (${(d.asistencias || []).length})` },
       { id: "uniformes", texto: `👕 Uniformes (${d.conteos.uniformes})`, fase: 6 },
     ];
     const abrir = (pid) => {
@@ -1741,6 +1794,15 @@
         pintarFicha(caja, m, { registro: a, nombres: d.nombres }, { alGuardar: () => enrutar() });
       } else if (pid === "pagos") {
         contenido.appendChild(listaPagosAlumna(mP, d));
+      } else if (pid === "asistencia" && modulos.has("asistencia")) {
+        const mAs = modulos.get("asistencia");
+        const fila2 = crear("div", "acciones-pestana");
+        const b = crear("a", "btn btn-borde", TITULOS_NUEVO.asistencia);
+        b.href = `#m/asistencia/nuevo?alumna=${a.id}&nombre=${encodeURIComponent(nombre)}`;
+        fila2.appendChild(b);
+        contenido.appendChild(fila2);
+        contenido.appendChild(crear("p", "sub", "Últimos 90 días."));
+        contenido.appendChild(tablaRegistros(mAs, d.asistencias || [], d.nombres, { sinCampo: "ALUMNA", vacio: "No tiene asistencias en los últimos 90 días." }));
       } else if (pid === "especiales" && modulos.has("pagosEspeciales")) {
         const mPE = modulos.get("pagosEspeciales");
         if (mPE.crear) {
@@ -1851,15 +1913,28 @@
         /* sin almacenamiento: se pide otra vez */
       }
     }
-    const pedir = (datos) => api("mrUsuarios", { ...admin, ...datos }, { conSesion: false });
+    let disponibles = [];
+    const pedir = async (datos) => {
+      const r = await api("mrUsuarios", { ...admin, ...datos }, { conSesion: false });
+      if (r.permisosDisponibles) disponibles = r.permisosDisponibles;
+      return r;
+    };
     const pintar = (usuarios) => {
       cont.innerHTML = "";
       const lista = crear("div", "orden-lista personas-tabla");
       usuarios.forEach((u) => {
         const f = crear("div", "orden-fila");
         const s = crear("span", "", u.nombre);
-        s.appendChild(crear("small", "", (u.activo ? "Activa" : "Desactivada") + (u.ultimoIngreso ? ` · entró ${FECHA_HORA_GT.format(new Date(u.ultimoIngreso))}` : " · nunca ha entrado")));
+        const per = u.permisos || [];
+        const textoPer = per.includes("todo") ? " · ⭐ Todos los permisos" : per.length ? ` · ${per.length} permiso${per.length === 1 ? "" : "s"}` : "";
+        s.appendChild(crear("small", "", (u.activo ? "Activa" : "Desactivada") + (u.ultimoIngreso ? ` · entró ${FECHA_HORA_GT.format(new Date(u.ultimoIngreso))}` : " · nunca ha entrado") + textoPer));
         f.appendChild(s);
+        const bPer = crear("button", "", "🛡️");
+        bPer.type = "button";
+        bPer.title = "Permisos";
+        bPer.setAttribute("aria-label", "Permisos de " + u.nombre);
+        bPer.addEventListener("click", () => editarPermisos(u));
+        f.appendChild(bPer);
         const pin = crear("button", "", "🔑");
         pin.type = "button";
         pin.title = "Cambiar PIN";
@@ -1901,6 +1976,75 @@
       });
       cont.appendChild(fuera);
     };
+    // Permisos: lo que pide la Clave de Dirección y esta persona puede hacer
+    // con su PIN. Solo aquí (con la Clave de Dirección) se dan o se quitan.
+    const editarPermisos = (u) => {
+      cont.innerHTML = "";
+      const caja = crear("div", "ficha permisos");
+      caja.appendChild(crear("h2", "", `🛡️ Permisos de ${u.nombre}`));
+      caja.appendChild(crear("p", "sub", "Lo marcado lo hace con su PIN, sin pedir la Clave de Dirección. Queda en el historial con su nombre y el permiso que usó. Sin marcar, se sigue pidiendo la clave."));
+      const actuales = new Set(u.permisos || []);
+      const lTodo = crear("label", "casilla permiso-todo");
+      const todo = crear("input");
+      todo.type = "checkbox";
+      todo.checked = actuales.has("todo");
+      lTodo.appendChild(todo);
+      lTodo.appendChild(document.createTextNode(" ⭐ Todo (persona de confianza): todo lo que pide la Clave de Dirección, también lo de las secciones nuevas"));
+      caja.appendChild(lTodo);
+      const lista = crear("div", "permisos-lista");
+      disponibles.forEach((g) => {
+        lista.appendChild(crear("p", "etiqueta", g.grupo));
+        g.permisos.forEach((p) => {
+          const l = crear("label", "casilla");
+          const chk = crear("input");
+          chk.type = "checkbox";
+          chk.value = p.id;
+          chk.checked = actuales.has(p.id);
+          l.appendChild(chk);
+          l.appendChild(document.createTextNode(" " + p.texto));
+          lista.appendChild(l);
+        });
+      });
+      caja.appendChild(lista);
+      const marcarTodo = () => {
+        lista.querySelectorAll("input").forEach((x) => (x.disabled = todo.checked));
+        lista.classList.toggle("apagada", todo.checked);
+      };
+      todo.addEventListener("change", marcarTodo);
+      marcarTodo();
+      const botones = crear("div", "ficha-botones");
+      const g = crear("button", "btn btn-rosa", "Guardar permisos");
+      g.type = "button";
+      const x = crear("button", "btn btn-borde", "Cancelar");
+      x.type = "button";
+      x.addEventListener("click", () => pedir({ op: "listar" }).then((r) => pintar(r.usuarios)));
+      g.addEventListener("click", async () => {
+        const permisos = todo.checked ? ["todo"] : [...lista.querySelectorAll("input:checked")].map((i) => i.value);
+        if (todo.checked && !actuales.has("todo")) {
+          const ok = await ventana({
+            titulo: "⭐ Darle todos los permisos",
+            cuerpo: `${u.nombre} podrá hacer con su PIN todo lo que hoy pide la Clave de Dirección: cambiar mensualidades y montos, editar pagos ya PAGADOS, ver claves, borrar registros, y lo de las secciones que vengan. ¿Seguro?`,
+            aceptar: "Sí, darle todo",
+            peligro: true,
+          });
+          if (!ok) return;
+        }
+        g.disabled = true;
+        try {
+          const r = await pedir({ op: "permisos", id: u.id, permisos });
+          avisar("✅ Permisos guardados. Valen en menos de un minuto.");
+          pintar(r.usuarios);
+        } catch (e) {
+          avisar(e.message);
+          g.disabled = false;
+        }
+      });
+      botones.appendChild(g);
+      botones.appendChild(x);
+      caja.appendChild(botones);
+      cont.appendChild(caja);
+    };
+
     const editar = async (u, conPin) => {
       const caja = crear("div");
       const nombre = crear("input", "campo");
