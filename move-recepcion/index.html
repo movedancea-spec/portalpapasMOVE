@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#ef4b9b" />
+<title>Move Recepción</title>
+<link rel="icon" href="../logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="panel.css?v=fase0-v1" />
+</head>
+<body>
+<!-- Panel Move Recepción (Fase 0). Todo lo pide al Worker portalalumnas
+     (acciones mr*); Airtable nunca se ve desde aquí. Ver panel.js. -->
+
+<!-- ===== ENTRAR ===== -->
+<section id="pantallaEntrar" class="entrar" hidden>
+  <div class="entrar-caja">
+    <div class="marca marca-grande"><div class="marca-logo">M</div><div><b>Move Recepción</b><span>MOVE Dance Academy</span></div></div>
+    <div id="entrarPasoClave">
+      <label class="etiqueta" for="entrarClave">Clave de Recepción</label>
+      <input id="entrarClave" class="campo" type="password" autocomplete="current-password" placeholder="Clave de Recepción" />
+      <button id="entrarSeguir" class="btn btn-rosa btn-ancho" type="button">Seguir</button>
+    </div>
+    <div id="entrarPasoPersona" hidden>
+      <p class="etiqueta">¿Quién eres?</p>
+      <div id="entrarPersonas" class="lista-personas"></div>
+      <p id="entrarSinPersonas" class="ayuda" hidden>Todavía no hay personas. Dirección las crea en «👤 Personas» (abajo).</p>
+    </div>
+    <div id="entrarPasoPin" hidden>
+      <p class="etiqueta"><span id="entrarNombre"></span>, escribe tu PIN</p>
+      <div id="entrarPuntos" class="pin-puntos" aria-live="polite"></div>
+      <div class="pin-teclado" id="entrarTeclado"></div>
+      <button id="entrarOtraPersona" class="btn-enlace" type="button">← No soy yo</button>
+    </div>
+    <p id="entrarMensaje" class="mensaje" role="status"></p>
+    <button id="entrarPersonasAdmin" class="btn-enlace btn-chico-enlace" type="button">👤 Personas (Dirección)</button>
+  </div>
+</section>
+
+<!-- ===== APP ===== -->
+<div id="app" class="app" hidden>
+  <aside id="lateral" class="lateral" aria-label="Menú">
+    <div class="marca"><div class="marca-logo">M</div><div><b>Move Recepción</b><span>MOVE Dance Academy</span></div></div>
+    <nav id="menu" class="menu"></nav>
+  </aside>
+  <div id="velo" class="velo" hidden></div>
+
+  <main class="principal">
+    <header class="barra">
+      <button id="btnMenu" class="hamb" type="button" aria-label="Abrir menú">☰</button>
+      <div class="buscador-global">
+        <span aria-hidden="true">🔎</span>
+        <input id="buscadorGlobal" type="search" placeholder="Buscar alumna por nombre o código…" autocomplete="off" aria-label="Buscar alumna" />
+        <div id="resultadosGlobal" class="resultados" hidden></div>
+      </div>
+      <div class="usuario"><span class="punto" id="puntoVivo" title="En vivo"></span><span id="nombreUsuario"></span><button id="btnSalir" class="btn-enlace" type="button">Salir</button></div>
+    </header>
+    <div id="avisoNuevo" class="aviso-nuevo" hidden>🔄 Hay cambios nuevos. <button id="btnActualizarVista" class="btn-enlace" type="button">Actualizar</button></div>
+    <div id="vista" class="pagina"></div>
+  </main>
+
+  <nav id="inferior" class="inferior" aria-label="Menú rápido"></nav>
+</div>
+
+<!-- ===== VENTANA (confirmaciones, Clave de Dirección, ordenar tarjetas) ===== -->
+<div id="modal" class="modal" hidden role="dialog" aria-modal="true">
+  <div class="modal-caja">
+    <h2 id="modalTitulo"></h2>
+    <div id="modalCuerpo"></div>
+    <div class="modal-botones">
+      <button id="modalCancelar" class="btn btn-borde" type="button">Cancelar</button>
+      <button id="modalAceptar" class="btn btn-rosa" type="button">Aceptar</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden role="status"></div>
+
+<script src="panel.js?v=fase0-v1"></script>
+</body>
+</html>
