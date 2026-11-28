@@ -49,6 +49,7 @@
     asistencias: "asistencia", mensualidades: "mensualidades", ingresos: "ingresos", porRevisar: "mensualidades",
     pruebas: "pruebas", prospectos: "prospectos", cumpleanos: "alumnas", uniformes: "inventario", cortePos: "cortes",
     pagosLink: "mensualidades", mensajesMaestras: "recepcionVieja",
+    // (ingresos → Ingresos diarios; cortePos → Registrar corte: los pone su tarjeta)
   };
 
   const $ = (id) => document.getElementById(id);
@@ -166,6 +167,7 @@
   // ---------- Formato de valores ----------
   const FECHA_GT = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", day: "numeric", month: "short", year: "numeric" });
   const FECHA_HORA_GT = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const hoyGuatemala = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guatemala", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const quetzales = (n) => "Q" + Number(n || 0).toLocaleString("es-GT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const nombreOpcion = (x) => (x && typeof x === "object" ? x.name || "" : String(x ?? ""));
   // nombres: { id: nombre } que manda el Worker para los vínculos.
@@ -484,7 +486,10 @@
       d = {};
     }
     if (vistaActual.tipo !== "inicio") return;
-    const pintores = { asistencias: pintarTarjetaAsistencias, cumpleanos: pintarTarjetaCumpleanos, mensualidades: pintarTarjetaMensualidades, pagosLink: pintarTarjetaPagosLink, mensajesMaestras: pintarTarjetaMensajes };
+    const pintores = {
+      asistencias: pintarTarjetaAsistencias, cumpleanos: pintarTarjetaCumpleanos, mensualidades: pintarTarjetaMensualidades,
+      pagosLink: pintarTarjetaPagosLink, mensajesMaestras: pintarTarjetaMensajes, ingresos: pintarTarjetaIngresos, cortePos: pintarTarjetaCortePos,
+    };
     nodos.forEach((a, id) => {
       const def = porId.get(id);
       if (pintores[id] && d[id] !== undefined && d[id] !== null) return pintores[id](a, d[id]);
@@ -549,6 +554,28 @@
       crear("span", "t-num", String(d.total)),
       miniLista(d.ultimos.map((p) => [p.nombre, p.fecha ? FECHA_HORA_GT.format(new Date(p.fecha)).split(",").slice(-1)[0].trim() : ""])),
       crear("span", "t-ir", "Ver mensualidades →"),
+    ]);
+  }
+
+  // Efectivo y POS de Ingresos diarios; links desde lo que confirmó Paggo.
+  function pintarTarjetaIngresos(a, d) {
+    a.href = "#m/ingresos";
+    reemplazarCuerpo(a, [
+      crear("span", "t-num", quetzales(d.hoy.total)),
+      miniLista([["Efectivo", quetzales(d.hoy.efectivo)], ["POS (tarjeta)", quetzales(d.hoy.pos)], ["Links (Paggo)", quetzales(d.hoy.links)]]),
+      crear("span", "t-ir", `${d.mesNombre}: ${quetzales(d.mes.total)} →`),
+    ]);
+  }
+
+  function pintarTarjetaCortePos(a, d) {
+    a.href = "#m/cortesPos/nuevo";
+    a.classList.add("ancha");
+    if (d.total >= d.limite) a.classList.add("t-alerta");
+    else if (d.total >= d.limite * 0.8) a.classList.add("t-aviso");
+    reemplazarCuerpo(a, [
+      crear("span", "t-num", quetzales(d.total)),
+      crear("span", "t-det", `con tarjeta desde el último corte${d.ultimoCorte ? ` (${FECHA_HORA_GT.format(new Date(d.ultimoCorte))})` : ""} · el banco cobra recargo arriba de ${quetzales(d.limite)}`),
+      crear("span", "t-ir", "Registrar corte →"),
     ]);
   }
 
@@ -626,7 +653,7 @@
   async function verLista(vista, m) {
     const fila = encabezado(vista, `${m.icono} ${m.nombre}`, "");
     if (m.crear) {
-      const nuevo = crear("a", "btn btn-rosa", m.id === "alumnas" ? "➕ Nueva alumna" : m.id === "pagos" ? "➕ Nuevo pago" : "➕ Nuevo");
+      const nuevo = crear("a", "btn btn-rosa", { alumnas: "➕ Nueva alumna", pagos: "➕ Nuevo pago", ingresos: "➕ Nuevo ingreso", cortesPos: "🏧 Registrar corte" }[m.id] || "➕ Nuevo");
       nuevo.href = `#m/${m.id}/nuevo`;
       fila.appendChild(nuevo);
     }
@@ -648,6 +675,19 @@
         l.appendChild(chk);
         l.appendChild(document.createTextNode(" " + f.etiqueta));
         filtros.appendChild(l);
+        return;
+      }
+      if (f.tipo === "fecha") {
+        const i = crear("input", "campo campo-corto");
+        i.type = "date";
+        i.setAttribute("aria-label", f.etiqueta);
+        i.value = f.porDefecto === "hoy" ? hoyGuatemala() : "";
+        elegidos[f.campo] = i.value;
+        i.addEventListener("change", () => {
+          elegidos[f.campo] = i.value;
+          cargar(true);
+        });
+        filtros.appendChild(i);
         return;
       }
       if (f.tipo === "anio") {
@@ -694,6 +734,9 @@
     const movil = crear("div", "lista-movil");
     const estado = crear("p", "sub", "Cargando…");
     const mas = crear("div", "mas");
+    const total = crear("p", "total-lista");
+    total.hidden = true;
+    vista.appendChild(total);
     vista.appendChild(tabla);
     vista.appendChild(movil);
     vista.appendChild(estado);
@@ -744,6 +787,10 @@
           movil.appendChild(fm);
         });
         cursor = r.cursor;
+        if (desdeCero) {
+          total.hidden = r.total === null || r.total === undefined;
+          total.textContent = total.hidden ? "" : `Total de lo filtrado: ${quetzales(r.total)}`;
+        }
         estado.textContent = tbody.children.length ? "" : "No hay nada con esa búsqueda.";
         mas.innerHTML = "";
         if (cursor) {
@@ -872,7 +919,7 @@
       });
       const msg = crear("p", "mensaje");
       const botones = crear("div", "ficha-botones");
-      const g = crear("button", "btn btn-rosa", creando ? "Crear" : "Guardar");
+      const g = crear("button", "btn btn-rosa", creando ? (m.id === "cortesPos" ? "Registrar corte" : "Crear") : "Guardar");
       g.type = "button";
       const x = crear("button", "btn btn-borde", "Cancelar");
       x.type = "button";
@@ -890,8 +937,7 @@
           const v = el.valor();
           const vacio = v === "" || v === null || (Array.isArray(v) && !v.length) || v === false;
           // Al crear se manda todo lo que tenga valor (también lo que ya venía
-          // llenado, como la alumna de un pago desde su ficha); al editar, solo
-          // lo que cambió.
+          // llenado, como la fecha de hoy); al editar, solo lo que cambió.
           if (creando ? vacio : JSON.stringify(v) === JSON.stringify(original)) return;
           if (c.tipo === "secreto" && v === "") return;
           cambios[campo] = v;
@@ -901,7 +947,7 @@
           // alumna); al crear no se pregunta.
           if (c.confirmar && !creando) confirmaciones.push(c);
         });
-        if (!Object.keys(cambios).length) return creando ? avisar("Llena los datos.") : pintarLectura();
+        if (!Object.keys(cambios).length && !(creando && m.crearVacio)) return creando ? avisar("Llena los datos.") : pintarLectura();
         for (const c of confirmaciones) {
           const ok = await ventana({ titulo: `⚠️ Cambiar ${c.etiqueta.toLowerCase()}`, cuerpo: textoConSaltos(c.confirmar), aceptar: "Sí, cambiar" });
           if (!ok) return;
@@ -1191,7 +1237,9 @@
   }
 
   function verNuevo(vista, m, params) {
-    encabezado(vista, m.id === "alumnas" ? "➕ Nueva alumna" : m.id === "pagos" ? "➕ Nuevo pago" : `➕ ${m.nombre}`, "Los campos con * son obligatorios.", { texto: m.nombre, ruta: `#m/${m.id}` });
+    const titulos = { alumnas: "➕ Nueva alumna", pagos: "➕ Nuevo pago", ingresos: "➕ Nuevo ingreso", cortesPos: "🏧 Registrar corte" };
+    const ayuda = m.id === "cortesPos" ? "Queda con la fecha y hora de este momento. La nota es opcional." : "Los campos con * son obligatorios.";
+    encabezado(vista, titulos[m.id] || `➕ ${m.nombre}`, ayuda, { texto: m.nombre, ruta: `#m/${m.id}` });
     const caja = crear("div", "ficha");
     vista.appendChild(caja);
     const prellenado = {};
@@ -1206,6 +1254,7 @@
       prellenado.ESTADO = "PENDIENTE";
     }
     if (m.id === "alumnas") prellenado.ESTADO = "ACTIVA";
+    if (m.id === "ingresos") prellenado["FECHA DE PAGO"] = hoyGuatemala();
     pintarFicha(caja, m, { registro: { campos: {}, niveles: m.nivelesAlCrear }, nombres }, {
       creando: true,
       prellenado,

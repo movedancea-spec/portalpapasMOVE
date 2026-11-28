@@ -181,3 +181,6 @@ tr:last-child td{ border-bottom:0; }
 .fila-movil .arriba{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
 @media (max-width: 820px){ .resumen-alumna{ grid-template-columns:1fr 1fr; } .campo-corto{ max-width:none; flex:1; } }
 .ficha-campo .chip{ align-self:flex-start; }
+/* ===== Fase 2 ===== */
+.total-lista{ font-weight:800; color:var(--texto); margin:0 0 10px; font-size:15px; }
+.t-alerta{ border-color:#ffd0d0; background:#fff7f7; } .t-alerta .t-num{ color:var(--rojo); }
