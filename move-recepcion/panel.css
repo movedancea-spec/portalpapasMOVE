@@ -242,3 +242,17 @@ td.fallo{ background:#fff3f3; }
 .col-abrir{ width:52px; white-space:nowrap; }
 .col-abrir .sel-fila, .col-abrir input[type=checkbox]{ margin-right:6px; vertical-align:middle; }
 .barra-seleccion{ position:sticky; top:72px; z-index:5; display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#fff7fb; border:2px solid var(--rosa,#ef4b9b); border-radius:14px; padding:8px 12px; margin:0 0 10px; font-weight:700; }
+.buscar-campo-filtro{ flex:1 1 100% !important; margin-bottom:0; }
+/* ===== Vistas ===== */
+.vistas-titulo{ font-size:15px; margin:14px 0 6px; }
+.vista-fila{ display:flex; align-items:center; gap:8px; border:2px solid var(--borde); border-radius:12px; padding:6px 8px; background:#fff; margin-bottom:6px; }
+.vista-nombre{ flex:1 1 auto; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:2px; border:0; background:none; text-align:left; cursor:pointer; font:inherit; color:var(--texto); padding:4px; }
+.vista-nombre b{ font-size:14px; overflow-wrap:anywhere; }
+.vista-nombre small{ color:var(--suave); font-size:12px; overflow-wrap:anywhere; }
+.vista-acciones{ display:flex; gap:4px; flex:0 0 auto; }
+.vista-acciones .btn{ min-width:36px; padding:6px 8px; }
+.vista-fila .campo{ flex:1; min-width:0; }
+.vista-nueva{ display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+.vista-nueva .campo{ flex:1 1 180px; min-width:0; }
+.vista-airtable-activa{ display:flex; gap:10px; align-items:center; font-weight:700; background:#eef5ff; border:1px solid #c9dcff; border-radius:12px; padding:6px 12px; margin:0 0 8px; }
+.vista-airtable-activa[hidden]{ display:none; }

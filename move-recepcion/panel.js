@@ -843,11 +843,17 @@
   const familia = (t) => (["numero", "moneda"].includes(t) ? "numero" : ["opcion", "opciones"].includes(t) ? "opcion" : ["fecha", "fechaHora"].includes(t) ? "fecha" : ["casilla", "vinculo", "adjuntos"].includes(t) ? t : "texto");
   const opSinValor = (op) => ["vacio", "noVacio", "marcada", "noMarcada", "hoy", "ayer", "manana", "estaSemana", "semanaPasada", "esteMes", "mesPasado", "mesSiguiente", "esteAnio", "hoyOAntes"].includes(op);
 
+  // «FECHA CLASE PRUEBA — Fecha · fórmula»: el nombre de Airtable, el del panel
+  // si es distinto y el tipo si es calculado.
+  const textoCampo = (c) => c.campo + (c.etiqueta && c.etiqueta.toLowerCase() !== c.campo.trim().toLowerCase() ? ` — ${c.etiqueta}` : "") + (c.tipoAirtable ? ` · ${c.tipoAirtable}` : "");
   // Todos los campos de la tabla (principales y «Más campos»), una vez por lista.
   const camposDeTabla = new Map();
-  async function camposFiltrables(m) {
-    if (!camposDeTabla.has(m.id)) camposDeTabla.set(m.id, (await api("mrColumnas", { modulo: m.id })).campos);
+  async function datosDeTabla(m) {
+    if (!camposDeTabla.has(m.id)) camposDeTabla.set(m.id, await api("mrColumnas", { modulo: m.id }));
     return camposDeTabla.get(m.id);
+  }
+  async function camposFiltrables(m) {
+    return (await datosDeTabla(m)).campos;
   }
 
   // «⚙ Filtrar»: condiciones sobre cualquier campo, con «y» / «o».
@@ -859,6 +865,9 @@
       avisar(e.message);
       return null;
     }
+    const todos = campos;
+    const botones = todos.filter((c) => c.filtrable === false);
+    campos = todos.filter((c) => c.filtrable !== false);
     const filtro = JSON.parse(JSON.stringify(actual || { y: "and", condiciones: [] }));
     const cuerpo = crear("div", "filtro-editor");
     const pintar = () => {
@@ -876,13 +885,26 @@
       }
       filtro.condiciones.forEach((cond, i) => {
         const fila = crear("div", "filtro-fila");
+        // Buscador de campos (hay tablas con más de 100).
+        const bq = crear("input", "campo buscar-campo-filtro");
+        bq.type = "search";
+        bq.placeholder = "🔎 Buscar campo…";
         const sc = crear("select", "campo");
-        campos.forEach((c) => {
-          const o = crear("option", "", c.etiqueta + (c.extra ? " ·" : ""));
-          o.value = c.campo;
-          sc.appendChild(o);
-        });
-        sc.value = cond.campo;
+        const llenar = () => {
+          const t = sinTildes(bq.value.trim());
+          sc.innerHTML = "";
+          campos
+            .filter((c) => !t || sinTildes(textoCampo(c)).includes(t) || c.campo === cond.campo)
+            .forEach((c) => {
+              const o = crear("option", "", textoCampo(c));
+              o.value = c.campo;
+              sc.appendChild(o);
+            });
+          sc.value = cond.campo;
+        };
+        bq.addEventListener("input", llenar);
+        llenar();
+        fila.appendChild(bq);
         const def = campos.find((c) => c.campo === cond.campo) || campos[0];
         const ops = OPS[familia(def.tipo)];
         if (!ops.includes(cond.op)) cond.op = ops[0];
@@ -958,7 +980,8 @@
         pintar();
       });
       cuerpo.appendChild(mas);
-      cuerpo.appendChild(crear("p", "ayuda", "Las fechas se cuentan con el día de Guatemala. «·» = campo de «Más campos»."));
+      cuerpo.appendChild(crear("p", "ayuda", `Todos los campos de la tabla, en el orden de Airtable (${campos.length}). Las fechas se cuentan con el día de Guatemala. Las claves y tokens no aparecen.`));
+      if (botones.length) cuerpo.appendChild(crear("p", "ayuda", `No se pueden filtrar (Airtable no deja usar botones en fórmulas): ${botones.map((c) => c.campo).join(", ")}.`));
     };
     if (!filtro.condiciones.length) filtro.condiciones.push({ campo: campos[0].campo, op: "" });
     pintar();
@@ -969,7 +992,7 @@
   async function editarOrden(m, actual) {
     let campos;
     try {
-      campos = await camposFiltrables(m);
+      campos = (await camposFiltrables(m)).filter((c) => c.filtrable !== false);
     } catch (e) {
       avisar(e.message);
       return null;
@@ -985,7 +1008,7 @@
         ninguno.value = "";
         sc.appendChild(ninguno);
         campos.forEach((c) => {
-          const op = crear("option", "", c.etiqueta);
+          const op = crear("option", "", textoCampo(c));
           op.value = c.campo;
           sc.appendChild(op);
         });
@@ -1033,6 +1056,9 @@
       filtroAvanzado: (guardado && guardado.filtroAvanzado) || { y: "and", condiciones: [] },
       orden: (guardado && guardado.orden) || [],
       rapido: (guardado && guardado.rapido) || "",
+      // Columnas de una vista (si no, las de la persona) y vista de Airtable.
+      columnas: (guardado && Array.isArray(guardado.columnas) && guardado.columnas.length && guardado.columnas) || null,
+      vistaAirtable: (guardado && guardado.vistaAirtable) || null,
     };
     const filtros = crear("div", "filtros");
     const buscar = crear("input", "campo");
@@ -1151,18 +1177,21 @@
     });
     const bVistas = crear("button", "btn btn-borde btn-chico", "📑 Vistas");
     bVistas.type = "button";
-    bVistas.addEventListener("click", () => elegirVista(m, estadoL, (v) => {
-      estadoL.buscar = v.buscar || "";
-      buscar.value = estadoL.buscar;
-      estadoL.filtroAvanzado = v.filtroAvanzado || { y: "and", condiciones: [] };
-      estadoL.orden = v.orden || [];
-      estadoL.rapido = "";
-      controles.forEach((x) => {
-        const val = (v.filtros || {})[x.f.campo] ?? "";
-        x.poner(val);
-        estadoL.filtros[x.f.campo] = val;
+    // Abrir una vista = poner EXACTAMENTE su estado (filtros, rápido, orden,
+    // columnas, vista de Airtable) y volver a pintar la lista.
+    bVistas.addEventListener("click", () => elegirVista(m, estadoL, columnasActuales(), (v) => {
+      const filtrosVista = {};
+      (m.filtros || []).forEach((f) => (filtrosVista[f.campo] = (v.filtros || {})[f.campo] ?? ""));
+      guardarEstadoLista(m, {
+        buscar: v.buscar || "",
+        filtros: filtrosVista,
+        filtroAvanzado: v.filtroAvanzado || { y: "and", condiciones: [] },
+        orden: v.orden || [],
+        rapido: v.rapido || "",
+        columnas: v.columnas && v.columnas.length ? v.columnas : null,
+        vistaAirtable: v.vistaAirtable || null,
       });
-      cargar(true);
+      enrutar();
     }));
     const bCol = crear("button", "btn btn-borde btn-chico", "▦ Columnas");
     bCol.type = "button";
@@ -1175,6 +1204,7 @@
       estadoL.filtroAvanzado = { y: "and", condiciones: [] };
       estadoL.orden = [];
       estadoL.rapido = "";
+      estadoL.vistaAirtable = null;
       controles.forEach((x) => {
         x.poner("");
         estadoL.filtros[x.f.campo] = "";
@@ -1183,6 +1213,22 @@
     });
     [bFiltrar, bOrden, bVistas, bCol, bQuitar].forEach((b) => barra.appendChild(b));
     vista.appendChild(barra);
+    // La vista de Airtable que se está usando (los filtros del panel se suman).
+    const avisoVista = crear("div", "vista-airtable-activa");
+    vista.appendChild(avisoVista);
+    const pintarAvisoVista = () => {
+      avisoVista.innerHTML = "";
+      avisoVista.hidden = !estadoL.vistaAirtable;
+      if (!estadoL.vistaAirtable) return;
+      avisoVista.appendChild(crear("span", "", `🟦 Vista de Airtable: ${estadoL.vistaAirtable.nombre}`));
+      const x = crear("button", "btn-enlace", "✕ Quitar");
+      x.type = "button";
+      x.addEventListener("click", () => {
+        estadoL.vistaAirtable = null;
+        cargar(true);
+      });
+      avisoVista.appendChild(x);
+    };
     const resumenFiltro = crear("p", "resumen-filtro");
     vista.appendChild(resumenFiltro);
     // Varias filas: «Cambiar un campo» (solo campos sin candado ni ⚠️).
@@ -1205,7 +1251,8 @@
     };
 
     // Columnas: las que eligió la persona («▦ Columnas») o las de siempre.
-    const elegidas = ((sesion.columnas || {})[m.id] || []).filter(Boolean);
+    const elegidas = (estadoL.columnas || (sesion.columnas || {})[m.id] || []).filter(Boolean);
+    const columnasActuales = () => (elegidas.length ? elegidas.slice() : []);
     const columnas = elegidas.length
       ? elegidas.map((n) => m.campos.find((c) => c.campo === n) || { campo: n, etiqueta: n, tipo: "texto", extra: true })
       : m.campos.filter((c) => c.enLista);
@@ -1245,8 +1292,8 @@
     let pedido = 0;
     const nombres = {};
 
-    const hayFiltro = () => Boolean(estadoL.buscar) || Object.values(estadoL.filtros).some(Boolean) || estadoL.filtroAvanzado.condiciones.length > 0;
-    const consulta = () => ({ modulo: m.id, buscar: estadoL.buscar, filtros: estadoL.filtros, filtroAvanzado: estadoL.filtroAvanzado, orden: estadoL.orden });
+    const hayFiltro = () => Boolean(estadoL.buscar) || Boolean(estadoL.vistaAirtable) || Object.values(estadoL.filtros).some(Boolean) || estadoL.filtroAvanzado.condiciones.length > 0;
+    const consulta = () => ({ modulo: m.id, buscar: estadoL.buscar, filtros: estadoL.filtros, filtroAvanzado: estadoL.filtroAvanzado, orden: estadoL.orden, ...(estadoL.vistaAirtable ? { vistaAirtable: estadoL.vistaAirtable } : {}) });
     const pintarBarra = () => {
       chips.querySelectorAll(".chip-filtro").forEach((b) => b.classList.toggle("activo", b.textContent === estadoL.rapido));
       const n = estadoL.filtroAvanzado.condiciones.length;
@@ -1254,6 +1301,7 @@
       bFiltrar.classList.toggle("activo", n > 0 && !estadoL.rapido);
       bOrden.textContent = estadoL.orden.length ? `↕ Ordenar (${estadoL.orden.length})` : "↕ Ordenar";
       bQuitar.hidden = !hayFiltro() && !estadoL.orden.length;
+      pintarAvisoVista();
     };
     let pedidoConteo = 0;
     const contar = async () => {
@@ -1393,55 +1441,127 @@
     await cargar(true);
   }
 
-  // «📑 Vistas»: filtros guardados con nombre, por persona.
-  async function elegirVista(m, estadoL, aplicar) {
+  // «📑 Vistas»: las propias (todo lo que hay puesto: filtros, rápido,
+  // orden, columnas y vista de Airtable) y las vistas de Airtable de la tabla.
+  async function elegirVista(m, estadoL, columnasAhora, aplicar) {
     const vistas = ((sesion.vistas || {})[m.id] || []).slice();
     const cuerpo = crear("div", "vistas");
     let elegida = null;
+    let datos = null;
+    try {
+      datos = await datosDeTabla(m);
+    } catch (e) {
+      datos = { vistasAirtable: [], vistasFuera: [] };
+    }
+    const estadoActual = () => ({ filtros: { ...estadoL.filtros }, filtroAvanzado: JSON.parse(JSON.stringify(estadoL.filtroAvanzado)), orden: estadoL.orden.slice(), buscar: estadoL.buscar, rapido: estadoL.rapido, columnas: columnasAhora, vistaAirtable: estadoL.vistaAirtable });
+    const guardarTodas = async (texto) => {
+      sesion.vistas = (await api("mrVistasGuardar", { modulo: m.id, vistas })).vistas;
+      vistas.splice(0, vistas.length, ...((sesion.vistas || {})[m.id] || []));
+      if (texto) avisar(texto);
+      pintar();
+    };
+    const abrir = (v) => {
+      elegida = v;
+      $("modalAceptar").click();
+    };
+    const resumenDe = (v) => {
+      const partes = [];
+      if (v.vistaAirtable) partes.push(`Airtable: ${v.vistaAirtable.nombre}`);
+      if (v.rapido) partes.push(v.rapido);
+      const n = ((v.filtroAvanzado || {}).condiciones || []).length;
+      if (n && !v.rapido) partes.push(`${n} condición${n === 1 ? "" : "es"}`);
+      const legacy = Object.values(v.filtros || {}).filter(Boolean).length;
+      if (legacy) partes.push(`${legacy} filtro${legacy === 1 ? "" : "s"} de arriba`);
+      if (v.buscar) partes.push(`busca «${v.buscar}»`);
+      if ((v.orden || []).length) partes.push("con orden");
+      if ((v.columnas || []).length) partes.push(`${v.columnas.length} columnas`);
+      return partes.join(" · ") || "sin filtros";
+    };
     const pintar = () => {
       cuerpo.innerHTML = "";
+      cuerpo.appendChild(crear("h3", "vistas-titulo", "Mis vistas"));
       if (!vistas.length) cuerpo.appendChild(crear("p", "sub", "Todavía no tienes vistas guardadas en esta sección."));
       vistas.forEach((v, i) => {
-        const f = crear("div", "orden-fila");
-        const b = crear("button", "btn-enlace", "📑 " + v.nombre);
-        b.type = "button";
-        b.addEventListener("click", () => {
-          elegida = v;
-          $("modalAceptar").click();
+        const f = crear("div", "vista-fila");
+        const info = crear("button", "vista-nombre");
+        info.type = "button";
+        info.appendChild(crear("b", "", "📑 " + v.nombre));
+        info.appendChild(crear("small", "", resumenDe(v)));
+        info.addEventListener("click", () => abrir(v));
+        f.appendChild(info);
+        const acciones = crear("div", "vista-acciones");
+        const ren = crear("button", "btn btn-borde btn-chico", "✏️");
+        ren.type = "button";
+        ren.title = "Renombrar";
+        ren.setAttribute("aria-label", "Renombrar " + v.nombre);
+        ren.addEventListener("click", () => {
+          const input = crear("input", "campo");
+          input.value = v.nombre;
+          input.maxLength = 60;
+          const ok = crear("button", "btn btn-rosa btn-chico", "✓");
+          ok.type = "button";
+          ok.setAttribute("aria-label", "Guardar el nombre");
+          f.innerHTML = "";
+          f.appendChild(input);
+          f.appendChild(ok);
+          input.focus();
+          const confirmar = async () => {
+            const nombre = input.value.trim();
+            if (!nombre) return avisar("Ponle un nombre.");
+            if (vistas.some((x, j) => j !== i && x.nombre.toLowerCase() === nombre.toLowerCase())) return avisar("Ya tienes una vista con ese nombre.");
+            vistas[i] = { ...v, nombre };
+            try {
+              await guardarTodas("✅ Vista renombrada.");
+            } catch (e) {
+              avisar(e.message);
+            }
+          };
+          ok.addEventListener("click", confirmar);
+          input.addEventListener("keydown", (ev) => ev.key === "Enter" && confirmar());
         });
-        f.appendChild(b);
-        const x = crear("button", "", "🗑");
-        x.type = "button";
-        x.setAttribute("aria-label", "Borrar la vista " + v.nombre);
-        x.addEventListener("click", async () => {
-          vistas.splice(i, 1);
+        const act = crear("button", "btn btn-borde btn-chico", "↻");
+        act.type = "button";
+        act.title = "Actualizar con los filtros de ahora";
+        act.setAttribute("aria-label", "Actualizar " + v.nombre + " con los filtros de ahora");
+        act.addEventListener("click", async () => {
+          vistas[i] = { ...estadoActual(), nombre: v.nombre };
           try {
-            sesion.vistas = (await api("mrVistasGuardar", { modulo: m.id, vistas })).vistas;
-            pintar();
+            await guardarTodas("✅ Vista actualizada con los filtros de ahora.");
           } catch (e) {
             avisar(e.message);
           }
         });
-        f.appendChild(x);
+        const x = crear("button", "btn btn-borde btn-chico", "🗑");
+        x.type = "button";
+        x.title = "Borrar";
+        x.setAttribute("aria-label", "Borrar la vista " + v.nombre);
+        x.addEventListener("click", async () => {
+          vistas.splice(i, 1);
+          try {
+            await guardarTodas("🗑 Vista borrada.");
+          } catch (e) {
+            avisar(e.message);
+          }
+        });
+        [ren, act, x].forEach((b) => acciones.appendChild(b));
+        f.appendChild(acciones);
         cuerpo.appendChild(f);
       });
-      const nueva = crear("div", "filtro-fila");
+      const nueva = crear("div", "vista-nueva");
       const i = crear("input", "campo");
       i.placeholder = "Nombre (ej. Pruebas de este mes)";
-      i.maxLength = 40;
-      const g = crear("button", "btn btn-borde btn-chico", "Guardar la vista actual");
+      i.maxLength = 60;
+      const g = crear("button", "btn btn-rosa btn-chico", "Guardar lo de ahora");
       g.type = "button";
       g.addEventListener("click", async () => {
         const nombre = i.value.trim();
         if (!nombre) return avisar("Ponle un nombre a la vista.");
-        const nuevaVista = { nombre, filtros: estadoL.filtros, filtroAvanzado: estadoL.filtroAvanzado, orden: estadoL.orden, buscar: estadoL.buscar };
+        const nuevaVista = { ...estadoActual(), nombre };
         const pos = vistas.findIndex((v) => v.nombre.toLowerCase() === nombre.toLowerCase());
         if (pos >= 0) vistas[pos] = nuevaVista;
         else vistas.push(nuevaVista);
         try {
-          sesion.vistas = (await api("mrVistasGuardar", { modulo: m.id, vistas })).vistas;
-          avisar("✅ Vista guardada.");
-          pintar();
+          await guardarTodas("✅ Vista guardada.");
         } catch (e) {
           avisar(e.message);
         }
@@ -1449,6 +1569,25 @@
       nueva.appendChild(i);
       nueva.appendChild(g);
       cuerpo.appendChild(nueva);
+      cuerpo.appendChild(crear("p", "ayuda", "Guarda lo que tienes puesto ahora: filtros de arriba, filtro rápido, «⚙ Filtrar», orden, búsqueda, columnas y vista de Airtable."));
+
+      // Vistas de Airtable: para todas las personas, siempre al día con Airtable.
+      cuerpo.appendChild(crear("h3", "vistas-titulo", "Vistas de Airtable"));
+      const deAirtable = (datos && datos.vistasAirtable) || [];
+      if (!deAirtable.length) cuerpo.appendChild(crear("p", "sub", datos && datos.esquema === "respaldo" ? "No se pudieron leer las vistas de Airtable (el panel usa la lista de campos guardada)." : "Esta tabla no tiene vistas compartidas en Airtable."));
+      deAirtable.forEach((v) => {
+        const f = crear("div", "vista-fila");
+        const info = crear("button", "vista-nombre");
+        info.type = "button";
+        info.appendChild(crear("b", "", "🟦 " + v.nombre));
+        info.appendChild(crear("small", "", (v.tipo === "grid" ? "cuadrícula" : v.tipo) + (v.columnas.length ? ` · ${v.columnas.length} columnas${v.totalVisibles > v.columnas.length ? ` (de ${v.totalVisibles} visibles)` : ""}` : " · columnas del panel")));
+        info.addEventListener("click", () => abrir({ nombre: v.nombre, vistaAirtable: { id: v.id, nombre: v.nombre }, columnas: v.columnas, filtros: {}, filtroAvanzado: { y: "and", condiciones: [] }, orden: [], buscar: "", rapido: "" }));
+        f.appendChild(info);
+        cuerpo.appendChild(f);
+      });
+      if ((datos && datos.vistasFuera || []).length) {
+        cuerpo.appendChild(crear("p", "ayuda", "No se pueden usar: " + datos.vistasFuera.map((v) => `${v.nombre} (${v.motivo.replace(/\.$/, "")})`).join("; ") + "."));
+      }
     };
     pintar();
     const ok = await ventana({ titulo: "📑 Vistas", cuerpo, aceptar: "Cerrar", cancelar: "Cancelar" });
@@ -1759,8 +1898,8 @@
         lista.appendChild(l);
       });
     };
-    grupo("Principales", d.campos.filter((c) => !c.extra));
-    grupo("Más campos", d.campos.filter((c) => c.extra));
+    grupo("Principales", d.campos.filter((c) => !c.extra && c.filtrable !== false));
+    grupo("Más campos", d.campos.filter((c) => c.extra && c.filtrable !== false));
     cuerpo.appendChild(lista);
     buscarCol.addEventListener("input", () => {
       const t = sinTildes(buscarCol.value.trim());
@@ -1791,6 +1930,8 @@
       const orden = d.campos.map((c) => c.campo).filter((n) => elegidas.includes(n));
       const r = await api("mrColumnasGuardar", { modulo: m.id, columnas: iguales ? [] : orden });
       sesion.columnas = r.columnas;
+      const e = leerEstadoLista(m);
+      if (e) guardarEstadoLista(m, { ...e, columnas: null });
       enrutar();
     } catch (e) {
       avisar(e.message);
