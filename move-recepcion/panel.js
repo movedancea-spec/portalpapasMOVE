@@ -1191,7 +1191,10 @@
         columnas: v.columnas && v.columnas.length ? v.columnas : null,
         vistaAirtable: v.vistaAirtable || null,
       });
-      enrutar();
+      // Sin los filtros que traía el link (p. ej. el día de la tarjeta del inicio).
+      const limpio = `#m/${m.id}`;
+      if (location.hash !== limpio) location.hash = limpio;
+      else enrutar();
     }));
     const bCol = crear("button", "btn btn-borde btn-chico", "▦ Columnas");
     bCol.type = "button";
@@ -1256,7 +1259,21 @@
     const columnas = elegidas.length
       ? elegidas.map((n) => m.campos.find((c) => c.campo === n) || { campo: n, etiqueta: n, tipo: "texto", extra: true })
       : m.campos.filter((c) => c.enLista);
-    const tabla = crear("table", "tabla-editable");
+    const tabla = crear("table", "tabla-editable cuadricula");
+    const anchos = anchosDe(m, columnas);
+    const colgroup = crear("colgroup");
+    const colSel = crear("col");
+    colSel.style.width = ANCHO_COL_ABRIR + "px";
+    colgroup.appendChild(colSel);
+    const cols = columnas.map((c) => {
+      const col = crear("col");
+      col.style.width = anchos[c.campo] + "px";
+      colgroup.appendChild(col);
+      return col;
+    });
+    const ajustarAnchoTabla = () => (tabla.style.width = ANCHO_COL_ABRIR + columnas.reduce((t, c) => t + anchos[c.campo], 0) + "px");
+    ajustarAnchoTabla();
+    tabla.appendChild(colgroup);
     const thead = crear("thead");
     const trh = crear("tr");
     const thSel = crear("th", "col-abrir");
@@ -1266,12 +1283,50 @@
     todasSel.setAttribute("aria-label", "Elegir todas las filas");
     thSel.appendChild(todasSel);
     trh.appendChild(thSel);
-    columnas.forEach((c) => {
-      const th = crear("th", "", c.etiqueta);
+    columnas.forEach((c, i) => {
+      const th = crear("th", i === 0 ? "col-principal" : "");
+      const txt = crear("span", "th-texto", c.etiqueta);
+      th.appendChild(txt);
+      th.title = c.etiqueta + (c.campo !== c.etiqueta ? ` (${c.campo})` : "");
       if (c.aviso || c.confirmar) {
-        th.appendChild(crear("span", "aviso-th", " ⚠️"));
-        th.title = c.confirmar || c.aviso;
+        txt.appendChild(crear("span", "aviso-th", " ⚠️"));
+        th.title += "\n⚠️ " + (c.confirmar || c.aviso);
       }
+      // Cambiar el ancho arrastrando el borde (se guarda por persona).
+      const asa = crear("span", "redimensionar");
+      asa.setAttribute("aria-hidden", "true");
+      asa.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const x0 = ev.clientX;
+        const w0 = anchos[c.campo];
+        asa.setPointerCapture(ev.pointerId);
+        document.body.classList.add("redimensionando");
+        const mover = (e) => {
+          anchos[c.campo] = Math.min(640, Math.max(56, Math.round(w0 + e.clientX - x0)));
+          cols[i].style.width = anchos[c.campo] + "px";
+          ajustarAnchoTabla();
+        };
+        const soltar = () => {
+          asa.removeEventListener("pointermove", mover);
+          asa.removeEventListener("pointerup", soltar);
+          asa.removeEventListener("pointercancel", soltar);
+          document.body.classList.remove("redimensionando");
+          if (anchos[c.campo] !== w0) guardarAnchos(m, c.campo, anchos[c.campo]);
+        };
+        asa.addEventListener("pointermove", mover);
+        asa.addEventListener("pointerup", soltar);
+        asa.addEventListener("pointercancel", soltar);
+      });
+      // Doble clic en el borde: vuelve al ancho automático.
+      asa.addEventListener("dblclick", (ev) => {
+        ev.stopPropagation();
+        anchos[c.campo] = anchoAutomatico(c, i === 0);
+        cols[i].style.width = anchos[c.campo] + "px";
+        ajustarAnchoTabla();
+        guardarAnchos(m, c.campo, null);
+      });
+      th.appendChild(asa);
       trh.appendChild(th);
     });
     thead.appendChild(trh);
@@ -1284,7 +1339,9 @@
     const total = crear("p", "total-lista");
     total.hidden = true;
     vista.appendChild(total);
-    vista.appendChild(tabla);
+    const desliza = crear("div", "tabla-scroll");
+    desliza.appendChild(tabla);
+    vista.appendChild(desliza);
     vista.appendChild(movil);
     vista.appendChild(estado);
     vista.appendChild(mas);
@@ -1314,7 +1371,8 @@
       try {
         const r = await api("mrContar", consulta());
         if (n !== pedidoConteo) return;
-        resumenFiltro.textContent = `${r.mas ? "Más de " : ""}${r.cantidad.toLocaleString("es-GT")} registro${r.cantidad === 1 ? "" : "s"} con este filtro` + (r.campoSuma ? ` · Suma de ${r.campoSuma}: ${quetzales(r.suma)}` : "");
+        const encima = estadoL.vistaAirtable ? controles.filter((x) => estadoL.filtros[x.f.campo]).map((x) => `${x.f.etiqueta}: ${textoFiltroArriba(x.f, estadoL.filtros[x.f.campo])}`) : [];
+        resumenFiltro.textContent = `${r.mas ? "Más de " : ""}${r.cantidad.toLocaleString("es-GT")} registro${r.cantidad === 1 ? "" : "s"} con este filtro` + (r.campoSuma ? ` · Suma de ${r.campoSuma}: ${quetzales(r.suma)}` : "") + (encima.length ? ` · además de la vista: ${encima.join(", ")}` : "");
       } catch (e) {
         if (n === pedidoConteo) resumenFiltro.textContent = "";
       }
@@ -1439,6 +1497,64 @@
     // Mientras alguien edita una celda, los cambios de otros esperan.
     vistaActual.recargar = () => (vistaActual.editando ? ($("avisoNuevo").hidden = false) : cargar(true));
     await cargar(true);
+  }
+
+  // ---------- Anchos de columna (como la cuadrícula de Airtable) ----------
+  const ANCHO_COL_ABRIR = 64;
+  // Ancho automático: según el tipo, y nunca menos que la palabra más larga
+  // del encabezado (los encabezados no se parten a media palabra).
+  function anchoAutomatico(c, principal) {
+    const nombre = String(c.campo || "").toUpperCase();
+    let w;
+    if (principal) w = 220;
+    else if (/TELEFONO|WHATSAPP|CELULAR/.test(nombre) || c.tipo === "telefono") w = 140;
+    else if (c.tipo === "casilla") w = 90;
+    else if (c.tipo === "anio" || /^(EDAD|AÑO|ANIO)$/.test(nombre.trim())) w = 76;
+    else if (c.tipo === "numero") w = 96;
+    else if (c.tipo === "moneda" || c.calculado === "mora") w = 124;
+    else if (c.tipo === "fecha" || c.tipo === "dia") w = 112;
+    else if (c.tipo === "fechaHora") w = 156;
+    else if (c.tipo === "opcion") w = 150;
+    else if (c.tipo === "opciones") w = 180;
+    else if (c.tipo === "vinculo") w = 190;
+    else if (c.tipo === "textoLargo") w = 240;
+    else if (c.tipo === "correo" || c.tipo === "url") w = 200;
+    else if (/ALUMNA|NOMBRE|RESPONSABLE|MAESTRA|PRENDA/.test(nombre)) w = 190;
+    else w = 160;
+    // Opciones: que quepa la etiqueta más larga (p. ej. «PENDIENTE DE SEGUIMIENTO»).
+    if ((c.tipo === "opcion" || c.tipo === "opciones") && Array.isArray(c.opciones) && c.opciones.length) {
+      const larga = Math.max(...c.opciones.map((o) => String(o.nombre || o).trim().length));
+      w = Math.max(w, Math.min(280, Math.round(larga * 7.4 + 44)));
+    }
+    const palabras = String(c.etiqueta || "").split(/\s+/);
+    const masLarga = Math.max(...palabras.map((p) => p.length));
+    return Math.max(w, Math.round(masLarga * 7.6 + 34));
+  }
+  function anchosDe(m, columnas) {
+    const guardados = (sesion.anchos || {})[m.id] || {};
+    const fuera = {};
+    columnas.forEach((c, i) => (fuera[c.campo] = guardados[c.campo] || anchoAutomatico(c, i === 0)));
+    return fuera;
+  }
+  let esperaAnchos = null;
+  function guardarAnchos(m, campo, px) {
+    sesion.anchos = sesion.anchos || {};
+    const deEsta = { ...(sesion.anchos[m.id] || {}) };
+    if (px) deEsta[campo] = px;
+    else delete deEsta[campo];
+    sesion.anchos[m.id] = deEsta;
+    clearTimeout(esperaAnchos);
+    // Una sola escritura aunque se arrastren varias columnas seguidas.
+    esperaAnchos = setTimeout(() => {
+      api("mrAnchosGuardar", { modulo: m.id, anchos: deEsta })
+        .then((r) => (sesion.anchos = r.anchos))
+        .catch((e) => avisar("No se guardó el ancho: " + e.message));
+    }, 800);
+  }
+  function textoFiltroArriba(f, v) {
+    if ((f.tipo === "fecha" || f.tipo === "dia") && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v.split("-").reverse().join("/");
+    if (f.tipo === "mora") return "sí";
+    return String(v).trim();
   }
 
   // «📑 Vistas»: las propias (todo lo que hay puesto: filtros, rápido,
@@ -1651,16 +1767,18 @@
     a.setAttribute("aria-label", "Abrir la ficha");
     abrir.appendChild(a);
     tr.appendChild(abrir);
-    columnas.forEach((c) => {
+    columnas.forEach((c, i) => {
       const td = crear("td");
       td.dataset.campo = c.campo;
       const pintar = () => {
         contenidoCelda(td, c, reg, nombres);
         const n = nivelDe(reg, c);
         const editable = editableEnCelda(c) && n !== "no";
-        td.className = editable ? "ed" + (n === "direccion" ? (cubre(m, c) ? " permiso" : " dir") : "") : "bloq";
+        td.className = (editable ? "ed" + (n === "direccion" ? (cubre(m, c) ? " permiso" : " dir") : "") : "bloq") + (i === 0 ? " col-principal" : "") + (["moneda", "numero", "anio", "mora"].includes(c.tipo) || c.calculado === "mora" ? " num" : "");
         td.tabIndex = editable ? 0 : -1;
-        td.title = editable ? (n === "direccion" ? (cubre(m, c) ? "Con tu permiso" : "🔐 Pide la Clave de Dirección") : "Toca para editar") : "🔒 Solo lectura";
+        const completo = td.textContent.trim();
+        const pista = editable ? (n === "direccion" ? (cubre(m, c) ? "Con tu permiso" : "🔐 Pide la Clave de Dirección") : "Toca para editar") : "🔒 Solo lectura";
+        td.title = completo && completo !== "—" ? `${completo}\n${pista}` : pista;
       };
       pintar();
       let editando = false;
@@ -1955,6 +2073,8 @@
     columnas.forEach((c) => {
       const td = crear("td");
       td.appendChild(celdaRegistro(c, reg, nombres));
+      if (["moneda", "numero", "anio"].includes(c.tipo)) td.className = "num";
+      td.title = td.textContent;
       tr.appendChild(td);
     });
     tr.addEventListener("click", ir);
@@ -1965,7 +2085,16 @@
     const estadoCol = columnas.find((c) => c.campo === "ESTADO" || c.campo === "ESTADO REVISION");
     if (estadoCol && reg.campos[estadoCol.campo]) arriba.appendChild(chip(nombreOpcion(reg.campos[estadoCol.campo])));
     fm.appendChild(arriba);
-    fm.appendChild(crear("small", "", columnas.slice(1).filter((c) => c !== estadoCol).map((c) => formatear(c, reg.campos[c.campo], nombres, reg.calc || {})).filter((x) => x !== "—").join(" · ")));
+    // Cada dato entero en su renglón (una fecha, un teléfono o un monto nunca
+    // se parten); si un dato no cabe en la tarjeta, se corta con «…».
+    const datos = crear("small", "datos-movil");
+    columnas.slice(1).filter((c) => c !== estadoCol).map((c) => formatear(c, reg.campos[c.campo], nombres, reg.calc || {})).filter((x) => x !== "—").forEach((x, i) => {
+      if (i) datos.appendChild(document.createTextNode(" · "));
+      const d = crear("span", "dato", x);
+      d.title = x;
+      datos.appendChild(d);
+    });
+    fm.appendChild(datos);
     fm.addEventListener("click", ir);
     return { tr, fm };
   }
@@ -1992,7 +2121,9 @@
       movil.appendChild(fm);
     });
     tabla.appendChild(tbody);
-    caja.appendChild(tabla);
+    const desliza = crear("div", "tabla-scroll tabla-corta");
+    desliza.appendChild(tabla);
+    caja.appendChild(desliza);
     caja.appendChild(movil);
     return caja;
   }
@@ -2955,7 +3086,9 @@
       movil.appendChild(fm);
     });
     tabla.appendChild(tbody);
-    caja.appendChild(tabla);
+    const desliza = crear("div", "tabla-scroll tabla-corta");
+    desliza.appendChild(tabla);
+    caja.appendChild(desliza);
     caja.appendChild(movil);
     return caja;
   }
