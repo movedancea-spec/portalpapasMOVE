@@ -36,7 +36,8 @@
     }
   };
   const MINUTOS_SIN_USO = 120; // 2 horas: igual que el Worker
-  const SEGUNDOS_VIVO = 15;
+  // Cada 10 s (sin Airtable): un cambio de fuera del panel se ve en menos de un minuto.
+  const SEGUNDOS_VIVO = 10;
 
   // Menú completo del plan. "modulo" = id en el catálogo del Worker; si el
   // catálogo todavía no lo trae, la sección dice en qué fase llega.
@@ -59,6 +60,7 @@
     { id: "inventario", icono: "📦", nombre: "Inventario", modulo: "inventario", fase: 6 },
     { grupo: "MÁS" },
     { id: "historial", icono: "🕘", nombre: "Historial de cambios", modulo: "historial", fase: 0 },
+    { id: "papelera", icono: "🗑️", nombre: "Papelera", ruta: "#papelera" },
     { id: "ajustesInicio", icono: "⚙️", nombre: "Ordenar el inicio", ruta: "#ajustes-inicio" },
     { id: "personas", icono: "👤", nombre: "Personas (Dirección)", ruta: "#personas" },
     // Lo que todavía vive en la Recepción de siempre (se irá pasando aquí).
@@ -524,6 +526,7 @@
     if (partes[0] === "inicio") return verInicio(vista);
     if (partes[0] === "ajustes-inicio") return verOrdenarInicio(vista);
     if (partes[0] === "personas") return verPersonas(vista);
+    if (partes[0] === "papelera") return verPapelera(vista);
     if (partes[0] === "alumna" && modulos.has("alumnas")) return verFichaAlumna(vista, partes[1], params);
     if (partes[0] === "m" && modulos.has(partes[1])) {
       const m = modulos.get(partes[1]);
@@ -596,6 +599,17 @@
       nodos.set(id, a);
     });
     if (!nodos.size) grid.appendChild(crear("div", "vacio", "No hay tarjetas visibles. Tócale a «Ordenar tarjetas»."));
+    // Las tarjetas se actualizan solas (en su lugar, sin volver arriba) cuando
+    // cambia cualquier sección o algo de lo que las alimenta fuera del panel.
+    vistaActual.escucha = ["inicio", ...[...modulos.keys()]];
+    vistaActual.recargar = async () => {
+      try {
+        const nuevo = await api("mrInicioDatos");
+        if (vistaActual.tipo === "inicio") pintarTodas(nuevo, true);
+      } catch (e) {
+        // Si falla, se quedan los números de antes (no «No se pudo leer»).
+      }
+    };
     let d = {};
     try {
       d = await api("mrInicioDatos");
@@ -603,6 +617,8 @@
       d = {};
     }
     if (vistaActual.tipo !== "inicio") return;
+    pintarTodas(d, false);
+    function pintarTodas(d, refresco) {
     const pintores = {
       asistencias: pintarTarjetaAsistencias, cumpleanos: pintarTarjetaCumpleanos, mensualidades: pintarTarjetaMensualidades,
       pagosLink: pintarTarjetaPagosLink, mensajesMaestras: pintarTarjetaMensajes, ingresos: pintarTarjetaIngresos, cortePos: pintarTarjetaCortePos,
@@ -611,10 +627,12 @@
     nodos.forEach((a, id) => {
       const def = porId.get(id);
       if (pintores[id] && d[id] !== undefined && d[id] !== null) return pintores[id](a, d[id]);
+      if (refresco) return;
       if (pintores[id]) return reemplazarCuerpo(a, [crear("span", "t-num", "—"), crear("span", "t-det", "No se pudo leer. Intenta en un momento.")]);
       a.classList.add("pronto");
       a.querySelector(".t-num").textContent = `Llega en la Fase ${def.fase}`;
     });
+    }
   }
 
   function reemplazarCuerpo(a, partes) {
@@ -1245,6 +1263,12 @@
     bSoltar.type = "button";
     barraSel.appendChild(textoSel);
     barraSel.appendChild(bCambiar);
+    if (m.borrar) {
+      const bBorrarSel = crear("button", "btn btn-peligro btn-chico", "🗑 Borrar");
+      bBorrarSel.type = "button";
+      bBorrarSel.addEventListener("click", () => borrarRegistros(m, [...seleccion], () => vistaActual.recargarDespuesDeBorrar && vistaActual.recargarDespuesDeBorrar()));
+      barraSel.appendChild(bBorrarSel);
+    }
     barraSel.appendChild(bSoltar);
     vista.appendChild(barraSel);
     const pintarSeleccion = () => {
@@ -1378,7 +1402,14 @@
       }
     };
 
-    const ctx = { m, columnas, nombres, seleccion, alElegir: pintarSeleccion };
+    const alBorrar = () => {
+      seleccion.clear();
+      todasSel.checked = false;
+      pintarSeleccion();
+      cargar(true);
+    };
+    const ctx = { m, columnas, nombres, seleccion, alElegir: pintarSeleccion, alBorrar };
+    vistaActual.recargarDespuesDeBorrar = alBorrar;
     todasSel.addEventListener("change", () => {
       if (todasSel.checked) {
         [...tbody.querySelectorAll(".sel-fila")].slice(0, 50).forEach((x) => seleccion.add(x.value));
@@ -1495,12 +1526,13 @@
       }, 350);
     });
     // Mientras alguien edita una celda, los cambios de otros esperan.
-    vistaActual.recargar = () => (vistaActual.editando ? ($("avisoNuevo").hidden = false) : cargar(true));
+    // Tampoco con filas elegidas («✏️ Cambiar un campo»): recargar las soltaría.
+    vistaActual.recargar = () => (vistaActual.editando || seleccion.size ? ($("avisoNuevo").hidden = false) : cargar(true));
     await cargar(true);
   }
 
   // ---------- Anchos de columna (como la cuadrícula de Airtable) ----------
-  const ANCHO_COL_ABRIR = 64;
+  const ANCHO_COL_ABRIR = 92;
   // Ancho automático: según el tipo, y nunca menos que la palabra más larga
   // del encabezado (los encabezados no se parten a media palabra).
   function anchoAutomatico(c, principal) {
@@ -1766,6 +1798,17 @@
     a.title = "Abrir la ficha";
     a.setAttribute("aria-label", "Abrir la ficha");
     abrir.appendChild(a);
+    if (m.borrar && ctx.alBorrar) {
+      const b = crear("button", "borrar-fila", "🗑");
+      b.type = "button";
+      b.title = "Borrar (queda en la Papelera 30 días)";
+      b.setAttribute("aria-label", "Borrar este registro");
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        borrarRegistros(m, [reg.id], ctx.alBorrar);
+      });
+      abrir.appendChild(b);
+    }
     tr.appendChild(abrir);
     columnas.forEach((c, i) => {
       const td = crear("td");
@@ -1821,6 +1864,23 @@
         td.appendChild(caja);
         const conBotones = c.tipo === "vinculo" || (c.tipo === "opciones" && !c.una) || c.tipo === "textoLargo";
         let terminado = false;
+        let valorForzado;
+        // «🧹 Vaciar»: deja el campo sin dato (mismas reglas que editar;
+        // un campo obligatorio no se vacía, lo dice el Worker).
+        const vacio = ["vinculo", "opciones"].includes(c.tipo) ? [] : "";
+        const tieneDato = !(original === "" || original === null || original === undefined || (Array.isArray(original) && !original.length));
+        if (tieneDato) {
+          const bVaciar = crear("button", "btn-enlace vaciar-celda", "🧹 Vaciar");
+          bVaciar.type = "button";
+          bVaciar.title = "Dejar este campo vacío";
+          // mousedown: que el editor no se cierre (blur) antes del clic.
+          bVaciar.addEventListener("mousedown", (ev) => ev.preventDefault());
+          bVaciar.addEventListener("click", () => {
+            valorForzado = vacio;
+            confirmar();
+          });
+          caja.insertBefore(bVaciar, msg);
+        }
         const cerrar = () => {
           editando = false;
           vistaActual.editando = false;
@@ -1828,7 +1888,8 @@
         };
         const confirmar = async () => {
           if (terminado) return;
-          const v = el.valor();
+          const v = valorForzado !== undefined ? valorForzado : el.valor();
+          valorForzado = undefined;
           if (JSON.stringify(v) === JSON.stringify(original)) {
             terminado = true;
             return cerrar();
@@ -2355,21 +2416,7 @@
       });
     };
 
-    const borrar = async () => {
-      const conPermiso = tengoPermiso(`${m.id}.borrar`);
-      // Con su permiso igual se confirma: borrar no se puede deshacer.
-      if (conPermiso && !(await ventana({ titulo: "🗑 Borrar", cuerpo: "Borrar no se puede deshacer. ¿Seguro?", aceptar: "Sí, borrar", peligro: true }))) return;
-      try {
-        const r = await conClaveSiHaceFalta("Borrar no se puede deshacer. Escribe la Clave de Dirección para confirmar.", !conPermiso, (claveDireccion) =>
-          api("mrBorrar", { modulo: m.id, id: estado.registro.id, claveDireccion })
-        );
-        if (!r) return;
-        avisar("🗑 Borrado.");
-        location.hash = `#m/${m.id}`;
-      } catch (e) {
-        avisar(e.message);
-      }
-    };
+    const borrar = () => borrarRegistros(m, [estado.registro.id], () => (location.hash = `#m/${m.id}`));
     if (creando) pintarEdicion();
     else pintarLectura();
     // Al recargar por cambios de otros, «Más campos» se vuelve a pedir.
@@ -2719,6 +2766,28 @@
         }
       });
       caja.appendChild(b);
+      if (puedeSubir) {
+        const x = crear("button", "btn btn-borde btn-chico quitar-adjunto", "✕");
+        x.type = "button";
+        x.title = "Quitar este archivo";
+        x.setAttribute("aria-label", `Quitar ${a.filename || "el archivo"}`);
+        x.addEventListener("click", async () => {
+          const ok = await ventana({ titulo: "✕ Quitar archivo", cuerpo: `Se quita «${a.filename || "el archivo"}» de ${c.etiqueta}. Queda anotado en el Historial (el archivo no se guarda en la Papelera).`, aceptar: "Quitar", peligro: true });
+          if (!ok) return;
+          const pideClave = (reg.niveles || {})[c.campo] === "direccion" && !tengoPermiso(`${m.id}.registro`);
+          try {
+            const r = await conClaveSiHaceFalta("Este pago ya está PAGADO: quitar un archivo pide la Clave de Dirección.", pideClave, (claveDireccion) =>
+              api("mrQuitarAdjunto", { modulo: m.id, id: reg.id, campo: c.campo, indice: i, claveDireccion })
+            );
+            if (!r) return;
+            avisar("✕ Archivo quitado.");
+            enrutar();
+          } catch (e) {
+            avisar(e.message);
+          }
+        });
+        caja.appendChild(x);
+      }
     });
     if (puedeSubir) {
       const label = crear("label", "btn btn-rosa btn-chico subir");
@@ -2926,7 +2995,7 @@
   // ---------- Ficha de alumna (todo junto) ----------
   async function verFichaAlumna(vista, id, params = new URLSearchParams()) {
     marcarMenu("alumnas");
-    vistaActual.escucha = ["alumnas", "pagos", "pagosEspeciales", "asistencia", "ventaUniformes"];
+    vistaActual.escucha = ["alumnas", "pagos", "pagosEspeciales", "abonos", "asistencia", "ventaUniformes", "pruebas"];
     const m = modulos.get("alumnas");
     const mP = modulos.get("pagos");
     const fila = encabezado(vista, "👧 Alumna", "", { texto: "Alumnas", ruta: "#m/alumnas" });
@@ -3091,6 +3160,138 @@
     caja.appendChild(desliza);
     caja.appendChild(movil);
     return caja;
+  }
+
+  // ---------- Borrar (con papelera) ----------
+  // Muestra qué se borra y sus vínculos; una alumna con mensualidades PAGADAS
+  // (o una mensualidad PAGADA) pide marcar una casilla más. Clave de Dirección
+  // o el permiso «Borrar» de la sección. Todo queda 30 días en la Papelera.
+  async function borrarRegistros(m, ids, alTerminar) {
+    let previo;
+    try {
+      previo = await api("mrPrevioBorrar", { modulo: m.id, ids });
+    } catch (e) {
+      return avisar(e.message);
+    }
+    const lista = previo.registros || [];
+    if (!lista.length) return avisar("Esos registros ya no existen.");
+    const cuerpo = crear("div", "previo-borrar");
+    cuerpo.appendChild(crear("p", "", lista.length === 1 ? "Se va a borrar:" : `Se van a borrar ${lista.length} registros de ${m.nombre}:`));
+    const ul = crear("ul", "lista-borrar");
+    lista.slice(0, 10).forEach((r) => {
+      const li = crear("li");
+      li.appendChild(crear("b", "", r.titulo || "(sin nombre)"));
+      if (r.vinculos.length) li.appendChild(crear("small", "", "Vinculado a: " + r.vinculos.map((v) => `${v.cantidad} en ${v.campo}`).join(", ")));
+      if (r.pagadas) li.appendChild(crear("small", "alerta-borrar", `⚠️ ${r.pagadas} mensualidad${r.pagadas === 1 ? "" : "es"} PAGADA${r.pagadas === 1 ? "" : "S"}`));
+      ul.appendChild(li);
+    });
+    if (lista.length > 10) ul.appendChild(crear("li", "sub", `y ${lista.length - 10} más…`));
+    cuerpo.appendChild(ul);
+    if (lista.some((r) => r.vinculos.length)) {
+      cuerpo.appendChild(crear("p", "ayuda", m.id === "alumnas"
+        ? "Lo vinculado NO se borra: sus mensualidades, asistencias y pagos especiales se quedan, pero sin alumna. Si la restauras desde la Papelera, los vínculos vuelven."
+        : "Lo vinculado NO se borra: solo pierde el vínculo con lo que borras. Si lo restauras desde la Papelera, los vínculos vuelven."));
+    }
+    cuerpo.appendChild(crear("p", "ayuda", "Queda 30 días en «🗑️ Papelera» con todos sus datos, vínculos y archivos; ahí se puede restaurar."));
+    let chk = null;
+    if (previo.pagadas) {
+      const l = crear("label", "casilla confirmar-pagadas");
+      chk = crear("input");
+      chk.type = "checkbox";
+      l.appendChild(chk);
+      l.appendChild(document.createTextNode(` Entiendo que ${previo.pagadas === 1 ? "hay 1 mensualidad PAGADA" : `hay ${previo.pagadas} mensualidades PAGADAS`} y quiero borrar igual.`));
+      cuerpo.appendChild(l);
+    }
+    const ok = await ventana({
+      titulo: "🗑 Borrar",
+      cuerpo,
+      aceptar: lista.length === 1 ? "Borrar" : `Borrar ${lista.length}`,
+      peligro: true,
+      alAceptar: () => {
+        if (chk && !chk.checked) {
+          avisar("Marca la casilla de las mensualidades PAGADAS para seguir.");
+          return false;
+        }
+        return true;
+      },
+    });
+    if (!ok) return;
+    try {
+      const r = await conClaveSiHaceFalta("Borrar pide la Clave de Dirección.", !tengoPermiso(`${m.id}.borrar`), (claveDireccion) =>
+        api("mrBorrar", { modulo: m.id, ids: lista.map((x) => x.id), claveDireccion, confirmarPagados: Boolean(chk && chk.checked) })
+      );
+      if (!r) return;
+      avisar(`🗑 ${r.borrados === 1 ? "Borrado" : `${r.borrados} borrados`}. Está${r.borrados === 1 ? "" : "n"} en la Papelera 30 días.`);
+      if (alTerminar) alTerminar(r);
+    } catch (e) {
+      avisar(e.message);
+      if (e.datos && e.datos.borrados && alTerminar) alTerminar(e.datos);
+    }
+  }
+
+  // ---------- Papelera ----------
+  async function verPapelera(vista) {
+    marcarMenu("papelera");
+    encabezado(vista, "🗑️ Papelera", "Lo borrado desde el panel en los últimos 30 días. Se vacía sola.");
+    const cont = crear("div", "papelera");
+    vista.appendChild(cont);
+    let clave = null; // la Clave de Dirección, solo mientras esta pantalla está abierta
+    const pedir = (accion, datos) =>
+      conClaveSiHaceFalta("La Papelera pide la Clave de Dirección (o el permiso «Papelera»).", !tengoPermiso("papelera.ver") && !clave, async (c) => {
+        if (c) clave = c;
+        return api(accion, { ...datos, claveDireccion: clave || undefined });
+      });
+    const fecha = (x) => (x ? new Date(x).toLocaleString("es-GT", { timeZone: "America/Guatemala", dateStyle: "medium", timeStyle: "short" }) : "—");
+    const pintar = async () => {
+      cont.innerHTML = "";
+      cont.appendChild(crear("p", "sub", "Cargando…"));
+      let r;
+      try {
+        r = await pedir("mrPapelera", {});
+      } catch (e) {
+        cont.innerHTML = "";
+        return cont.appendChild(crear("div", "vacio", e.message));
+      }
+      cont.innerHTML = "";
+      if (!r) return cont.appendChild(crear("div", "vacio", "Sin la Clave de Dirección no se puede ver la Papelera."));
+      if (!r.items.length) return cont.appendChild(crear("div", "vacio", "La Papelera está vacía."));
+      r.items.forEach((it) => {
+        const f = crear("div", "papelera-fila" + (it.restaurado ? " restaurado" : ""));
+        const info = crear("div", "papelera-info");
+        info.appendChild(crear("b", "", `${it.tabla} · ${it.registro || "(sin nombre)"}`));
+        info.appendChild(crear("small", "", `Borrado por ${it.borradoPor} el ${fecha(it.fecha)}${it.restaurado ? "" : ` · se vacía el ${fecha(it.venceEl)}`}`));
+        if (it.vinculos) info.appendChild(crear("small", "", `Vínculos: ${it.vinculos}`));
+        if (it.adjuntos) info.appendChild(crear("small", "", `📎 ${it.adjuntos} archivo${it.adjuntos === 1 ? "" : "s"}`));
+        if (it.restaurado) info.appendChild(crear("small", "ok-restaurado", `✅ Restaurado por ${it.restauradoPor} el ${fecha(it.fechaRestaurado)}${it.notas ? ` · ${it.notas}` : ""}`));
+        f.appendChild(info);
+        if (!it.restaurado) {
+          const b = crear("button", "btn btn-borde btn-chico", "↩️ Restaurar");
+          b.type = "button";
+          b.addEventListener("click", async () => {
+            const ok = await ventana({ titulo: "↩️ Restaurar", cuerpo: `Se vuelve a crear «${it.registro}» en ${it.tabla} con sus datos, sus vínculos (a lo que todavía existe) y sus archivos. Tendrá un ID nuevo en Airtable.`, aceptar: "Restaurar" });
+            if (!ok) return;
+            b.disabled = true;
+            try {
+              const x = await pedir("mrPapeleraRestaurar", { id: it.id });
+              if (!x) return;
+              avisar(x.notas && x.notas.length ? `✅ Restaurado (revisa: ${x.notas.join(" ")})` : "✅ Restaurado.");
+              pintar();
+            } catch (e) {
+              avisar(e.message);
+            } finally {
+              b.disabled = false;
+            }
+          });
+          f.appendChild(b);
+        } else if (it.modulo) {
+          const ir = crear("a", "btn btn-borde btn-chico", "Abrir");
+          ir.href = !it.restauradoId ? `#m/${it.modulo}` : it.modulo === "alumnas" ? `#alumna/${it.restauradoId}` : `#m/${it.modulo}/${it.restauradoId}`;
+          f.appendChild(ir);
+        }
+        cont.appendChild(f);
+      });
+    };
+    pintar();
   }
 
   // ---------- Personas (Clave de Dirección) ----------
