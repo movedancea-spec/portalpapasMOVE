@@ -227,14 +227,43 @@
   }
 
   // ---------- Formato de valores ----------
-  const FECHA_GT = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", day: "numeric", month: "short", year: "numeric" });
-  const FECHA_HORA_GT = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  // Formatos de fecha que NUNCA tiran error: una fecha vacía o inválida da
+  // «—» (incidente del 2026-11-29: «date value is not finite» dejaba vacía
+  // toda la lista de Mensualidades por una sola celda).
+  const formatoSeguro = (opciones) => {
+    const f = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", ...opciones });
+    return {
+      format: (d) => {
+        const x = Array.isArray(d) ? d[0] : d;
+        const t = x instanceof Date ? x.getTime() : x === null || x === undefined || x === "" ? NaN : new Date(x).getTime();
+        return Number.isFinite(t) ? f.format(new Date(t)) : "—";
+      },
+    };
+  };
+  const FECHA_GT = formatoSeguro({ day: "numeric", month: "short", year: "numeric" });
+  const FECHA_HORA_GT = formatoSeguro({ day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  // Solo fecha: «AAAA-MM-DD» se muestra tal cual (sin mover el día por la
+  // zona); con hora («…T16:00:00Z»), el día de Guatemala.
+  const textoFecha = (v) => {
+    const x = String((Array.isArray(v) ? v[0] : v) ?? "").trim();
+    const m = x.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) return FECHA_GT.format(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)));
+    return x ? FECHA_GT.format(x) : "—";
+  };
   const hoyGuatemala = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guatemala", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const quetzales = (n) => "Q" + Number(n || 0).toLocaleString("es-GT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const nombreOpcion = (x) => (x && typeof x === "object" ? x.name || "" : String(x ?? ""));
   // nombres: { id: nombre } que manda el Worker para los vínculos.
   // calc: lo que calcula el Worker (edad, mora); nunca se guarda.
   function formatear(campo, v, nombres = {}, calc = {}) {
+    try {
+      return formatearSinRed(campo, v, nombres, calc);
+    } catch (e) {
+      console.warn("[panel] no se pudo mostrar", campo && campo.campo, e);
+      return "—";
+    }
+  }
+  function formatearSinRed(campo, v, nombres = {}, calc = {}) {
     if (campo.calculado === "edad" && calc.edad !== null && calc.edad !== undefined) return `${calc.edad} años (calculada)`;
     if (campo.calculado === "mora" && calc.mora) return `${quetzales(calc.mensualidad)} + ${quetzales(calc.mora)} de mora = ${quetzales(calc.total)}`;
     if (v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length)) return "—";
@@ -242,12 +271,10 @@
     if (typeof v === "string" && /^https?:\/\//i.test(v.trim())) return /wa\.me|whatsapp\.com/i.test(v) ? "💬 WhatsApp" : "🔗 link";
     if (campo.tipo === "boton") return "—";
     switch (campo.tipo) {
-      case "fecha": {
-        const [a, m, d] = String(v).split("-").map(Number);
-        return a ? FECHA_GT.format(new Date(Date.UTC(a, m - 1, d, 12))) : String(v);
-      }
+      case "fecha":
+        return textoFecha(v);
       case "fechaHora":
-        return FECHA_HORA_GT.format(new Date(v));
+        return FECHA_HORA_GT.format(v);
       case "moneda":
         return quetzales(Array.isArray(v) ? v[0] : v);
       case "numero":
@@ -1777,7 +1804,12 @@
 
   function contenidoCelda(td, c, reg, nombres) {
     td.innerHTML = "";
-    td.appendChild(celdaRegistro(c, reg, nombres));
+    try {
+      td.appendChild(celdaRegistro(c, reg, nombres));
+    } catch (e) {
+      console.warn("[panel] celda", c.campo, e);
+      td.textContent = "—";
+    }
   }
 
   function filaEditable(ctx, reg) {
