@@ -192,8 +192,10 @@
   };
   const permisosPosibles = (m, c) => (c && c.extra ? [`${m.id}.masCampos`, `${m.id}.registro`] : [`${m.id}.campo:${c.campo}`, `${m.id}.registro`]);
   const cubre = (m, c) => permisosPosibles(m, c).some(tengoPermiso);
+  // Solo lectura ≠ Dirección: lo calculado o que llena el sistema dice
+  // «automático»; lo que Move decidió no editar aquí, «solo lectura».
   const etiquetaCandado = (m, c, n) =>
-    n === "no" ? "  🔒" : n === "direccion" ? (cubre(m, c) ? "  🔓 con tu permiso" : "  🔐 con Clave de Dirección") : "";
+    n === "no" ? (c.automatico ? "  · automático" : "  · solo lectura") : n === "direccion" ? (cubre(m, c) ? "  🔓 con tu permiso" : "  🔐 con Clave de Dirección") : "";
   async function conClaveSiHaceFalta(motivo, pedirAntes, llamar) {
     let clave;
     if (pedirAntes) {
@@ -236,6 +238,9 @@
     if (campo.calculado === "edad" && calc.edad !== null && calc.edad !== undefined) return `${calc.edad} años (calculada)`;
     if (campo.calculado === "mora" && calc.mora) return `${quetzales(calc.mensualidad)} + ${quetzales(calc.mora)} de mora = ${quetzales(calc.total)}`;
     if (v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length)) return "—";
+    // Un link (fórmula o botón): en texto corto; en la tabla y la ficha es un enlace.
+    if (typeof v === "string" && /^https?:\/\//i.test(v.trim())) return /wa\.me|whatsapp\.com/i.test(v) ? "💬 WhatsApp" : "🔗 link";
+    if (campo.tipo === "boton") return "—";
     switch (campo.tipo) {
       case "fecha": {
         const [a, m, d] = String(v).split("-").map(Number);
@@ -863,7 +868,7 @@
 
   // «FECHA CLASE PRUEBA — Fecha · fórmula»: el nombre de Airtable, el del panel
   // si es distinto y el tipo si es calculado.
-  const textoCampo = (c) => c.campo + (c.etiqueta && c.etiqueta.toLowerCase() !== c.campo.trim().toLowerCase() ? ` — ${c.etiqueta}` : "") + (c.tipoAirtable ? ` · ${c.tipoAirtable}` : "");
+  const textoCampo = (c) => c.campo + (c.etiqueta && c.etiqueta.trim().toLowerCase() !== c.campo.trim().toLowerCase() ? ` — ${c.etiqueta}` : "") + (c.tipoAirtable ? ` · ${c.tipoAirtable}` : "");
   // Todos los campos de la tabla (principales y «Más campos»), una vez por lista.
   const camposDeTabla = new Map();
   async function datosDeTabla(m) {
@@ -1216,7 +1221,7 @@
     }));
     const bCol = crear("button", "btn btn-borde btn-chico", "▦ Columnas");
     bCol.type = "button";
-    bCol.addEventListener("click", () => elegirColumnas(m));
+    bCol.addEventListener("click", () => elegirColumnas(m, estadoL, columnas.map((c) => c.campo)));
     const bQuitar = crear("button", "btn-enlace", "✕ Quitar filtros");
     bQuitar.type = "button";
     bQuitar.addEventListener("click", () => {
@@ -1278,7 +1283,10 @@
     };
 
     // Columnas: las que eligió la persona («▦ Columnas») o las de siempre.
-    const elegidas = (estadoL.columnas || (sesion.columnas || {})[m.id] || []).filter(Boolean);
+    // Columnas: las propias para esta vista de Airtable, las de la vista
+    // (o de una vista guardada), las de la persona para la tabla o las de siempre.
+    const llaveVista = estadoL.vistaAirtable ? `${m.id}@${estadoL.vistaAirtable.id}` : "";
+    const elegidas = ((llaveVista && (sesion.columnas || {})[llaveVista]) || estadoL.columnas || (sesion.columnas || {})[m.id] || []).filter(Boolean);
     const columnasActuales = () => (elegidas.length ? elegidas.slice() : []);
     const columnas = elegidas.length
       ? elegidas.map((n) => m.campos.find((c) => c.campo === n) || { campo: n, etiqueta: n, tipo: "texto", extra: true })
@@ -1817,10 +1825,10 @@
         contenidoCelda(td, c, reg, nombres);
         const n = nivelDe(reg, c);
         const editable = editableEnCelda(c) && n !== "no";
-        td.className = (editable ? "ed" + (n === "direccion" ? (cubre(m, c) ? " permiso" : " dir") : "") : "bloq") + (i === 0 ? " col-principal" : "") + (["moneda", "numero", "anio", "mora"].includes(c.tipo) || c.calculado === "mora" ? " num" : "");
+        td.className = (editable ? "ed" + (n === "direccion" ? (cubre(m, c) ? " permiso" : " dir") : "") : "bloq" + (c.automatico ? " auto" : "")) + (i === 0 ? " col-principal" : "") + (["moneda", "numero", "anio", "mora"].includes(c.tipo) || c.calculado === "mora" ? " num" : "");
         td.tabIndex = editable ? 0 : -1;
         const completo = td.textContent.trim();
-        const pista = editable ? (n === "direccion" ? (cubre(m, c) ? "Con tu permiso" : "🔐 Pide la Clave de Dirección") : "Toca para editar") : "🔒 Solo lectura";
+        const pista = editable ? (n === "direccion" ? (cubre(m, c) ? "Con tu permiso" : "🔐 Pide la Clave de Dirección") : "Toca para editar") : c.automatico ? `Automático: ${c.motivo || "lo calcula Airtable"}` : "Solo lectura";
         td.title = completo && completo !== "—" ? `${completo}\n${pista}` : pista;
       };
       pintar();
@@ -2048,78 +2056,173 @@
   }
 
   // «▦ Columnas»: elegir qué campos se ven en la lista (guardado por persona).
-  async function elegirColumnas(m) {
+  // «▦ Columnas»: todas las que quieras (sin límite), con buscador, «Mostrar
+  // todas» / «Ocultar todas» y arrastrar para ordenar. Por persona y tabla;
+  // con una vista de Airtable abierta, por vista.
+  async function elegirColumnas(m, estadoL, enPantalla) {
+    const vista = estadoL && estadoL.vistaAirtable;
     let d;
     try {
-      d = await api("mrColumnas", { modulo: m.id });
+      d = await api("mrColumnas", { modulo: m.id, ...(vista ? { vista: vista.id } : {}) });
     } catch (e) {
       return avisar(e.message);
     }
-    const actuales = new Set(d.elegidas || d.campos.filter((c) => c.enLista).map((c) => c.campo));
+    const disponibles = d.campos.filter((c) => c.filtrable !== false || c.tipo === "boton");
+    const porNombre = new Map(disponibles.map((c) => [c.campo, c]));
+    // Orden: lo que se ve ahora primero (en su orden), luego el resto como en Airtable.
+    const visibles = (enPantalla || []).filter((n) => porNombre.has(n));
+    const orden = [...visibles, ...disponibles.map((c) => c.campo).filter((n) => !visibles.includes(n))];
+    const marcadas = new Set(visibles);
     const cuerpo = crear("div", "columnas-elegir");
-    cuerpo.appendChild(crear("p", "sub", "Marca los campos que quieres ver como columnas (máximo 15). Solo cambia tu vista."));
+    cuerpo.appendChild(crear("p", "sub", `${vista ? `Para la vista de Airtable «${vista.nombre}». ` : ""}Marca las que quieres ver y arrástralas (⠿) para ordenarlas. Solo cambia tu vista.`));
+    const arriba = crear("div", "columnas-arriba");
     const buscarCol = crear("input", "campo");
     buscarCol.type = "search";
     buscarCol.placeholder = "🔎 Buscar un campo…";
-    cuerpo.appendChild(buscarCol);
+    const todas = crear("button", "btn btn-borde btn-chico", "Mostrar todas");
+    todas.type = "button";
+    const ninguna = crear("button", "btn btn-borde btn-chico", "Ocultar todas");
+    ninguna.type = "button";
+    const cuenta = crear("span", "sub columnas-cuenta");
+    [buscarCol, todas, ninguna, cuenta].forEach((x) => arriba.appendChild(x));
+    cuerpo.appendChild(arriba);
     const lista = crear("div", "columnas-lista");
-    const grupo = (titulo, campos) => {
-      if (!campos.length) return;
-      lista.appendChild(crear("p", "etiqueta", titulo));
-      campos.forEach((c) => {
+    cuerpo.appendChild(lista);
+    const contar = () => (cuenta.textContent = `${marcadas.size} de ${orden.length}`);
+    let arrastrada = null;
+    const pintar = () => {
+      lista.innerHTML = "";
+      const t = sinTildes(buscarCol.value.trim());
+      orden.forEach((nombre) => {
+        const c = porNombre.get(nombre);
+        const fila = crear("div", "columna-fila" + (marcadas.has(nombre) ? " marcada" : ""));
+        fila.draggable = !t;
+        fila.dataset.campo = nombre;
+        const asa = crear("span", "asa", "⠿");
+        asa.title = "Arrastra para ordenar";
         const l = crear("label", "casilla");
         const chk = crear("input");
         chk.type = "checkbox";
-        chk.value = c.campo;
-        chk.checked = actuales.has(c.campo);
+        chk.checked = marcadas.has(nombre);
+        chk.addEventListener("change", () => {
+          if (chk.checked) marcadas.add(nombre);
+          else marcadas.delete(nombre);
+          fila.classList.toggle("marcada", chk.checked);
+          contar();
+        });
         l.appendChild(chk);
-        l.appendChild(document.createTextNode(" " + c.etiqueta));
-        lista.appendChild(l);
+        l.appendChild(document.createTextNode(" " + textoCampo(c)));
+        fila.appendChild(asa);
+        fila.appendChild(l);
+        // Botones de flecha: ordenar también en celular (sin arrastrar).
+        const sube = crear("button", "btn-enlace mover-col", "▲");
+        sube.type = "button";
+        sube.setAttribute("aria-label", "Subir " + c.etiqueta);
+        sube.addEventListener("click", () => mover(nombre, -1));
+        const baja = crear("button", "btn-enlace mover-col", "▼");
+        baja.type = "button";
+        baja.setAttribute("aria-label", "Bajar " + c.etiqueta);
+        baja.addEventListener("click", () => mover(nombre, 1));
+        fila.appendChild(sube);
+        fila.appendChild(baja);
+        fila.hidden = Boolean(t) && !sinTildes(textoCampo(c)).includes(t);
+        fila.addEventListener("dragstart", (ev) => {
+          arrastrada = nombre;
+          fila.classList.add("arrastrando");
+          ev.dataTransfer.effectAllowed = "move";
+        });
+        fila.addEventListener("dragend", () => fila.classList.remove("arrastrando"));
+        fila.addEventListener("dragover", (ev) => {
+          ev.preventDefault();
+          fila.classList.add("destino");
+        });
+        fila.addEventListener("dragleave", () => fila.classList.remove("destino"));
+        fila.addEventListener("drop", (ev) => {
+          ev.preventDefault();
+          if (!arrastrada || arrastrada === nombre) return;
+          orden.splice(orden.indexOf(arrastrada), 1);
+          orden.splice(orden.indexOf(nombre), 0, arrastrada);
+          arrastrada = null;
+          pintar();
+        });
+        lista.appendChild(fila);
       });
+      contar();
     };
-    grupo("Principales", d.campos.filter((c) => !c.extra && c.filtrable !== false));
-    grupo("Más campos", d.campos.filter((c) => c.extra && c.filtrable !== false));
-    cuerpo.appendChild(lista);
-    buscarCol.addEventListener("input", () => {
-      const t = sinTildes(buscarCol.value.trim());
-      lista.querySelectorAll("label").forEach((l) => (l.hidden = Boolean(t) && !sinTildes(l.textContent).includes(t)));
+    const mover = (nombre, paso) => {
+      const i = orden.indexOf(nombre);
+      const j = i + paso;
+      if (j < 0 || j >= orden.length) return;
+      [orden[i], orden[j]] = [orden[j], orden[i]];
+      pintar();
+    };
+    buscarCol.addEventListener("input", pintar);
+    // «Mostrar/Ocultar todas» respetan el buscador: solo las que se ven.
+    todas.addEventListener("click", () => {
+      lista.querySelectorAll(".columna-fila:not([hidden])").forEach((f) => marcadas.add(f.dataset.campo));
+      pintar();
     });
-    const restablecer = crear("button", "btn-enlace", "Volver a las columnas de siempre");
+    ninguna.addEventListener("click", () => {
+      lista.querySelectorAll(".columna-fila:not([hidden])").forEach((f) => marcadas.delete(f.dataset.campo));
+      pintar();
+    });
+    const restablecer = crear("button", "btn-enlace", vista ? "Volver a las columnas de la vista" : "Volver a las columnas de siempre");
     restablecer.type = "button";
+    let restablecida = false;
     restablecer.addEventListener("click", () => {
-      lista.querySelectorAll("input").forEach((x) => (x.checked = Boolean((d.campos.find((c) => c.campo === x.value) || {}).enLista)));
+      restablecida = true;
+      $("modalAceptar").click();
     });
     cuerpo.appendChild(restablecer);
+    pintar();
     const elegidas = await ventana({
       titulo: "▦ Columnas",
       cuerpo,
       aceptar: "Guardar",
       alAceptar: () => {
-        const marcadas = [...lista.querySelectorAll("input:checked")].map((x) => x.value);
-        if (!marcadas.length) return (avisar("Elige al menos una columna."), false);
-        if (marcadas.length > 15) return (avisar("Máximo 15 columnas."), false);
-        return marcadas;
+        if (restablecida) return [];
+        const lasMarcadas = orden.filter((n) => marcadas.has(n));
+        if (!lasMarcadas.length) return (avisar("Elige al menos una columna."), false);
+        return lasMarcadas;
       },
     });
     if (!elegidas) return;
     const deSiempre = d.campos.filter((c) => c.enLista).map((c) => c.campo);
-    const iguales = elegidas.length === deSiempre.length && elegidas.every((x) => deSiempre.includes(x));
+    const iguales = !vista && elegidas.length === deSiempre.length && elegidas.every((x, i) => x === deSiempre[i]);
     try {
-      // En el orden de la tabla (principales primero, luego como en Airtable).
-      const orden = d.campos.map((c) => c.campo).filter((n) => elegidas.includes(n));
-      const r = await api("mrColumnasGuardar", { modulo: m.id, columnas: iguales ? [] : orden });
+      const r = await api("mrColumnasGuardar", { modulo: m.id, columnas: iguales ? [] : elegidas, ...(vista ? { vista: vista.id } : {}) });
       sesion.columnas = r.columnas;
-      const e = leerEstadoLista(m);
-      if (e) guardarEstadoLista(m, { ...e, columnas: null });
+      if (!vista) {
+        const e = leerEstadoLista(m);
+        if (e) guardarEstadoLista(m, { ...e, columnas: null });
+      }
       enrutar();
     } catch (e) {
       avisar(e.message);
     }
   }
 
+  // Un link (fórmula con wa.me, botón de Airtable): se toca para abrirlo en
+  // una pestaña nueva. Devuelve null si el valor no es un link.
+  function nodoEnlace(c, v) {
+    const url = typeof v === "string" ? v.trim() : "";
+    if (!/^https?:\/\/\S+$/i.test(url)) return null;
+    const wa = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//i.test(url);
+    const a = crear("a", c.tipo === "boton" ? "btn-airtable" : "enlace enlace-valor", c.tipo === "boton" ? `${wa ? "💬" : "🔗"} ${c.etiqueta}` : wa ? "💬 Abrir WhatsApp" : "🔗 Abrir link");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.title = url.length > 300 ? url.slice(0, 300) + "…" : url;
+    a.addEventListener("click", (ev) => ev.stopPropagation());
+    return a;
+  }
+
   // Una fila de lista (tabla en computadora, botón en celular).
   function celdaRegistro(c, reg, nombres) {
     const v = reg.campos[c.campo];
+    const enlace = nodoEnlace(c, v);
+    if (enlace) return enlace;
+    if (c.tipo === "boton") return document.createTextNode("—");
     if (c.tipo === "opcion" && v) return chip(nombreOpcion(v));
     if (c.calculado === "mora" && reg.calc && reg.calc.mora) {
       const s = crear("span", "", quetzales(reg.calc.total));
@@ -2230,7 +2333,7 @@
         } else if (c.tipo === "opcion" && v) {
           d.appendChild(chip(nombreOpcion(v)));
         } else {
-          d.appendChild(crear("span", "valor", formatear(c, v, estado.nombres, reg.calc || {})));
+          d.appendChild(nodoEnlace(c, v) || crear("span", "valor", formatear(c, v, estado.nombres, reg.calc || {})));
         }
         if (c.ayuda) d.appendChild(crear("span", "ayuda", c.ayuda));
         // Un dato que viene de otra ficha (el NIT de la alumna): enlace para cambiarlo allá.
@@ -2304,6 +2407,25 @@
         b.type = "button";
         b.addEventListener("click", borrar);
         botones.appendChild(b);
+      }
+      // Botones de Airtable (todos abren un link, casi siempre WhatsApp con el
+      // mensaje listo): aquí con su mismo nombre, sin pedir clave.
+      if ((reg.botones || []).length) {
+        const sec = crear("div", "botones-airtable");
+        sec.appendChild(crear("span", "etiqueta", "🔘 Botones de Airtable"));
+        const fila = crear("div", "botones-airtable-lista");
+        reg.botones.forEach((b) => {
+          const a = nodoEnlace({ tipo: "boton", etiqueta: b.campo }, b.url);
+          if (a) fila.appendChild(a);
+          else {
+            const x = crear("span", "btn-airtable sin-link", b.campo);
+            x.title = "Sin link: le falta un dato en Airtable (por ejemplo el teléfono).";
+            fila.appendChild(x);
+          }
+        });
+        sec.appendChild(fila);
+        // Arriba de la ficha (debajo del buscador de campos), a la vista.
+        caja.insertBefore(sec, caja.firstChild);
       }
       if (botones.children.length) caja.appendChild(botones);
       // Buscador de campos (arriba) y «📂 Más campos» (abajo).
@@ -2474,7 +2596,8 @@
     const pintarLecturaMas = (cuerpo) => {
       cuerpo.innerHTML = "";
       if (!datos.campos.length) return cuerpo.appendChild(crear("p", "sub", "Esta tabla no tiene más campos."));
-      datos.campos.forEach((c) => {
+      // Los botones de Airtable ya están arriba («🔘 Botones de Airtable»).
+      datos.campos.filter((c) => c.tipo !== "boton").forEach((c) => {
         const d = crear("div", "ficha-campo");
         const et = crear("span", "etiqueta", c.etiqueta);
         const n = datos.niveles[c.campo] || "no";
@@ -2484,7 +2607,7 @@
         if (c.tipo === "adjuntos") d.appendChild(cajaAdjuntos(m, c, reg(), false));
         else if (c.tipo === "secreto") d.appendChild(crear("span", "valor", v ? "•••••• (oculto)" : "—"));
         else if (c.tipo === "opcion" && v) d.appendChild(chip(nombreOpcion(v)));
-        else d.appendChild(crear("span", "valor", formatear(c, v, datos.nombres)));
+        else d.appendChild(nodoEnlace(c, v) || crear("span", "valor", formatear(c, v, datos.nombres)));
         if (c.aviso) d.appendChild(crear("span", "aviso-campo", "⚠️ " + c.aviso));
         if (c.motivo) d.appendChild(crear("span", "ayuda", c.motivo));
         cuerpo.appendChild(d);
