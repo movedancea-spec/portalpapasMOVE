@@ -1752,14 +1752,12 @@ el("btnMandarAnuncio").addEventListener("click", async () => {
       return;
     }
     const p = previa.plan;
-    const horario = textoEmpiezaWa(previa.empiezaEn);
+    // Sin horario de envíos desde 2026-11-30: sale a cualquier hora.
     const cuando =
       (previa.trasCampamento ? "Hay un envío del campamento en curso: el anuncio empieza cuando termine.\n" : "") +
-      (horario ? `${horario}\n` : "") +
       (p.diasExtra
         ? `El primer día salen ${p.hoy} y el resto sigue los días siguientes desde las 9:00 a.m.: tarda unos ${p.dias} día${p.dias === 1 ? "" : "s"}.`
-        : `Sale todo ${horario ? "ese día" : "hoy"}, uno por uno (unos minutos).`) +
-      "\nSolo se manda de 8:00 a.m. a 8:00 p.m.";
+        : "Sale todo hoy, uno por uno (unos minutos).");
     const ok = window.confirm(
       `¿Mandar este anuncio por WhatsApp a ${previa.numeros} número${previa.numeros === 1 ? "" : "s"} (${aQuien})?\n\n` +
         `${cuando}\nTope compartido (campamento + anuncios): quedan ${previa.estado.quedanAlEmpezar} de ${previa.estado.maximo} para el día en que empieza.` +
@@ -1817,7 +1815,6 @@ let temporizadorWaAnuncios = null;
 function textoEstadoEnvioWa(v) {
   const hechos = v.enviados + v.errores;
   if (v.estado === "enviando" && v.continuaManana) return `⏳ «${v.nombre}»: enviados ${v.enviados} de ${v.total}, continúa mañana a las 9:00 a.m.`;
-  if (v.estado === "enviando" && v.esperaHorario) return `🌙 «${v.nombre}»: enviados ${v.enviados} de ${v.total}, sigue a las 8:00 a.m. (horario de envíos).`;
   if (v.estado === "pausado") return `⏸️ «${v.nombre}»: enviados ${v.enviados} de ${v.total}, en espera (sale primero lo del campamento).`;
   if (v.estado === "enviando") return `⏳ Enviando «${v.nombre}»: ${hechos} de ${v.total}${v.errores ? ` (${v.errores} con error)` : ""}`;
   if (v.estado === "terminado") return `✅ «${v.nombre}» terminado: ${v.enviados} de ${v.total} enviados${v.errores ? `, ${v.errores} con error` : ""}.`;
@@ -7915,13 +7912,6 @@ el("btnVcCrearTemporada").addEventListener("click", async () => {
 
 // Botones de datos: las plantillas sirven para cualquier temporada, así
 // que lo del curso sale siempre de aquí (de la temporada elegida).
-// "hoy a las 8:00 a.m." / "mañana a las 8:00 a.m." si un envío que se
-// manda ahora tiene que esperar el horario (8:00 a.m. a 8:00 p.m.).
-function textoEmpiezaWa(empiezaEn) {
-  if (!empiezaEn || empiezaEn <= Date.now() + 60000) return "";
-  const dia = (ms) => new Date(ms - 6 * 3600000).toISOString().slice(0, 10);
-  return `Fuera del horario de envíos (8:00 a.m. a 8:00 p.m.): empieza ${dia(empiezaEn) === dia(Date.now()) ? "hoy" : "mañana"} a las 8:00 a.m.`;
-}
 
 const VC_WA_VARIABLES = [
   "nombre_responsable", "nombre_participante", "codigo", "saldo", "total", "reserva",
@@ -8152,8 +8142,6 @@ function vcWaPintarPrevia() {
   if (r.sinTelefono.length) avisos.appendChild(vcCrear("li", "", `Sin teléfono válido (no reciben): ${r.sinTelefono.join(", ")}`));
   // Solo aviso: en su mensaje la línea de {clases} se quita sola.
   if (r.sinClase && r.sinClase.length) avisos.appendChild(vcCrear("li", "", `Sin clase asignada (su mensaje sale sin la línea de clases): ${r.sinClase.join(", ")}`));
-  const horario = textoEmpiezaWa(r.estado && r.estado.empiezaEn);
-  if (horario) avisos.appendChild(vcCrear("li", "", horario));
   if (activo && activo.multiDia && !(r.estado && r.estado.enEspera)) {
     avisos.appendChild(vcCrear("li", "", `El anuncio «${activo.nombre}» se pausa: sale primero esto y después el anuncio sigue solo.`));
   }
@@ -8188,8 +8176,7 @@ el("btnVcWaEnviar").addEventListener("click", async () => {
   const n = vcWaPrevia.mensajes.length;
   const nombre = vcWaPrevia.payload.nombre || "Mensaje sin plantilla";
   const minutos = Math.max(1, Math.round(((n - 1) * 40) / 60));
-  const horario = textoEmpiezaWa(vcWaPrevia.estado && vcWaPrevia.estado.empiezaEn);
-  if (!confirm(`¿Enviar «${nombre}» a ${n} responsable${n === 1 ? "" : "s"}?\n\nSe mandan uno por uno, con pausas de 20 a 60 segundos (unos ${minutos} min), solo de 8:00 a.m. a 8:00 p.m.${horario ? `\n${horario}` : ""}\nPuedes cerrar esta pantalla: el envío sigue solo.`)) return;
+  if (!confirm(`¿Enviar «${nombre}» a ${n} responsable${n === 1 ? "" : "s"}?\n\nSe mandan uno por uno, con pausas de 20 a 60 segundos (unos ${minutos} min), a cualquier hora.\nPuedes cerrar esta pantalla: el envío sigue solo.`)) return;
   const boton = el("btnVcWaEnviar");
   boton.disabled = true;
   vcMensaje("mensajeVcWa", "Iniciando el envío...");
@@ -8244,7 +8231,6 @@ function vcWaPintarEstado(estado) {
   const titulo = el("textoVcWaEnvio");
   titulo.className = "vc-wa-envio-titulo" + (v.estado === "detenido" ? " vc-wa-detenido" : "");
   if (v.estado === "enviando" && v.continuaManana) titulo.textContent = `⏳ ${nombre}: enviados ${v.enviados} de ${v.total}, continúa mañana a las 9:00 a.m.`;
-  else if (v.estado === "enviando" && v.esperaHorario) titulo.textContent = `🌙 ${nombre}: enviados ${v.enviados} de ${v.total}, sigue a las 8:00 a.m. (horario de envíos).`;
   else if (v.estado === "enviando") titulo.textContent = `⏳ Enviando ${nombre}: ${hechos} de ${v.total}${v.errores ? ` (${v.errores} con error)` : ""}`;
   else if (v.estado === "terminado") titulo.textContent = `✅ ${nombre} terminado: ${v.enviados} de ${v.total} enviados${v.errores ? `, ${v.errores} con error` : ""}.`;
   else titulo.textContent = `⏹️ ${nombre} detenido: ${v.enviados} de ${v.total} enviados. ${v.motivo}`;
