@@ -325,3 +325,20 @@ td.fallo{ background:#fff3f3; }
 .columna-fila.arrastrando{ opacity:.4; }
 .columna-fila.destino{ box-shadow:inset 0 2px 0 var(--rosa); }
 .mover-col{ font-size:11px; padding:2px 4px; color:#999; }
+
+/* ---------- Fila nueva en la cuadrícula (2026-12-02) ---------- */
+.cuadricula tfoot .fila-agregar td{ cursor:pointer; color:var(--rosa); font-weight:700; background:#fff; border-top:2px dashed var(--borde); }
+.cuadricula tfoot .fila-agregar:hover td{ background:#fff1f8; }
+.cuadricula tfoot .fila-agregar td.col-abrir{ text-align:center; font-size:18px; }
+.cuadricula .fila-borrador td{ background:#fffdf3; }
+.cuadricula .fila-borrador td.col-abrir, .cuadricula .fila-borrador td.col-principal{ background:#fffdf3; }
+.cuadricula .fila-borrador.guardando{ opacity:.6; }
+.cuadricula .acciones-borrador{ display:flex; gap:6px; align-items:center; justify-content:center; }
+.cuadricula .acciones-borrador .btn{ width:30px; height:26px; min-height:0; padding:0; border-radius:9px; font-size:14px; line-height:1; box-shadow:none; }
+.cuadricula .fila-borrador td.falta{ outline:2px solid rgba(224,36,94,.45); outline-offset:-2px; }
+.placeholder-celda{ color:#c9a3b6; font-style:italic; font-weight:400; font-size:12.5px; }
+.cuadricula .aviso-borrador td{ background:#fffdf3; font-size:12.5px; color:#6b5a1e; white-space:normal; padding:6px 10px; }
+.cuadricula .aviso-borrador .error-fila{ color:var(--rojo); font-weight:700; }
+.cuadricula .aviso-borrador .con-filtro{ color:#5a4a8a; }
+.cuadricula tr.fuera-filtro td{ background:#fff4e8 !important; }
+.cuadricula .aviso-fuera-filtro td{ background:#fff4e8 !important; color:var(--naranja); font-weight:700; }

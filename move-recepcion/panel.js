@@ -1092,9 +1092,18 @@
 
   async function verLista(vista, m, params = new URLSearchParams()) {
     const fila = encabezado(vista, `${m.icono} ${m.nombre}`, "");
+    // «＋ Nuevo» (2026-12-02): en la cuadrícula agrega una fila vacía al final
+    // (como Airtable); en celular (tarjetas) abre la ficha de siempre.
+    let agregarBorrador = null;
     if (m.crear) {
-      const nuevo = crear("a", "btn btn-rosa", TITULOS_NUEVO[m.id] || "➕ Nuevo");
+      const nuevo = crear("a", "btn btn-rosa", "＋ Nuevo");
       nuevo.href = `#m/${m.id}/nuevo`;
+      nuevo.title = TITULOS_NUEVO[m.id] || "Nuevo registro";
+      nuevo.addEventListener("click", (ev) => {
+        if (!agregarBorrador || !cuadriculaVisible()) return;
+        ev.preventDefault();
+        agregarBorrador();
+      });
       fila.appendChild(nuevo);
     }
     // Estado de la lista: lo del link, o lo último que usó esta persona.
@@ -1392,6 +1401,23 @@
     tabla.appendChild(thead);
     const tbody = crear("tbody");
     tabla.appendChild(tbody);
+    // Filas nuevas (borradores) y registros recién creados que no cumplen el
+    // filtro: aparte, para que recargar la lista no los quite.
+    const tbodyNuevos = crear("tbody", "nuevos");
+    tabla.appendChild(tbodyNuevos);
+    if (m.crear) {
+      const tfoot = crear("tfoot");
+      const trMas = crear("tr", "fila-agregar");
+      const tdMas = crear("td", "col-abrir", "＋");
+      const tdTexto = crear("td", "col-principal", "＋ Agregar un registro");
+      tdTexto.colSpan = columnas.length;
+      [tdMas, tdTexto].forEach((td) => td.addEventListener("click", () => agregarBorrador && agregarBorrador()));
+      trMas.title = "Agregar un registro nuevo en esta tabla";
+      trMas.appendChild(tdMas);
+      trMas.appendChild(tdTexto);
+      tfoot.appendChild(trMas);
+      tabla.appendChild(tfoot);
+    }
     const movil = crear("div", "lista-movil");
     const estado = crear("p", "sub", "Cargando…");
     const mas = crear("div", "mas");
@@ -1445,6 +1471,50 @@
     };
     const ctx = { m, columnas, nombres, seleccion, alElegir: pintarSeleccion, alBorrar };
     vistaActual.recargarDespuesDeBorrar = alBorrar;
+
+    // ---------- Fila nueva en la cuadrícula (2026-12-02) ----------
+    // Qué se puede llenar y con qué nace (los filtros de la lista) lo dice el
+    // Worker en mrLista; al guardar, el Worker vuelve a revisar todo.
+    const nuevoDatos = { niveles: { ...(m.nivelesAlCrear || {}) }, con: {}, etiquetas: {} };
+    const fijadas = new Map(); // id → tr de registros creados aquí que no cumplen el filtro
+    let borrador = null;
+    agregarBorrador = () => {
+      if (borrador) {
+        const primera = borrador.tr.querySelector("td.ed");
+        if (primera) primera.focus();
+        return avisar("Termina o descarta la fila nueva primero.");
+      }
+      const iniciales = Object.fromEntries(Object.entries(valoresInicialesNuevo(m)).filter(([n]) => (nuevoDatos.niveles[n] || "no") !== "no"));
+      borrador = { campos: { ...iniciales, ...JSON.parse(JSON.stringify(nuevoDatos.con)) }, niveles: { ...nuevoDatos.niveles }, archivos: {} };
+      Object.assign(borrador, filaBorrador(ctx, borrador, {
+        consulta,
+        conFiltro: nuevoDatos.etiquetas,
+        alTerminar: (reg, cumple) => {
+          borrador = null;
+          if (!reg) return;
+          const tr = filaEditable(ctx, reg);
+          tbodyNuevos.appendChild(tr);
+          if (cumple === false) {
+            // Se queda a la vista (con su aviso en una línea aparte) hasta
+            // salir de la vista; recargar la lista no lo quita.
+            tr.classList.add("fuera-filtro");
+            const nota = crear("tr", "aviso-borrador aviso-fuera-filtro");
+            const td = crear("td", "", "⚠️ Se guardó, pero no cumple el filtro de esta vista: se queda aquí hasta que salgas de la vista.");
+            td.colSpan = columnas.length + 1;
+            nota.appendChild(td);
+            tbodyNuevos.appendChild(nota);
+            fijadas.set(reg.id, tr);
+          }
+          movil.prepend(tarjetaMovilEditable(ctx, reg));
+          estado.textContent = "";
+        },
+      }));
+      tbodyNuevos.appendChild(borrador.tr);
+      tbodyNuevos.appendChild(borrador.trAviso);
+      borrador.tr.scrollIntoView({ block: "nearest" });
+      const primera = borrador.tr.querySelector("td.ed");
+      if (primera) primera.focus();
+    };
     todasSel.addEventListener("change", () => {
       if (todasSel.checked) {
         [...tbody.querySelectorAll(".sel-fila")].slice(0, 50).forEach((x) => seleccion.add(x.value));
@@ -1527,9 +1597,21 @@
           if (col) Object.assign(col, d);
         });
         Object.assign(nombres, r.nombres);
+        if (r.nivelesNuevo) {
+          nuevoDatos.niveles = { ...(m.nivelesAlCrear || {}), ...r.nivelesNuevo };
+          nuevoDatos.con = r.nuevoCon || {};
+          nuevoDatos.etiquetas = r.nuevoConEtiquetas || {};
+        }
         if (desdeCero) {
           tbody.innerHTML = "";
           movil.innerHTML = "";
+          // Lo creado aquí que sí cumple ya viene en la lista: se quita de abajo
+          // (lo que no cumple se queda, con su aviso, hasta salir de la vista).
+          [...tbodyNuevos.children].forEach((tr) => {
+            if (tr.classList.contains("fila-borrador") || tr.classList.contains("aviso-borrador")) return;
+            const id = tr.querySelector(".sel-fila")?.value || tr.querySelector(".abrir-ficha")?.getAttribute("href")?.split("/").pop();
+            if (!fijadas.has(id)) tr.remove();
+          });
         }
         r.registros.forEach((reg) => {
           tbody.appendChild(filaEditable(ctx, reg));
@@ -1562,9 +1644,15 @@
     });
     // Mientras alguien edita una celda, los cambios de otros esperan.
     // Tampoco con filas elegidas («✏️ Cambiar un campo»): recargar las soltaría.
-    vistaActual.recargar = () => (vistaActual.editando || seleccion.size ? ($("avisoNuevo").hidden = false) : cargar(true));
+    vistaActual.recargar = () => (vistaActual.editando || seleccion.size || borrador ? ($("avisoNuevo").hidden = false) : cargar(true));
     await cargar(true);
   }
+
+  // La cuadrícula se ve en computadora; en celular, las tarjetas.
+  const cuadriculaVisible = () => {
+    const t = document.querySelector("#vista .tabla-scroll");
+    return Boolean(t && t.offsetParent !== null);
+  };
 
   // ---------- Anchos de columna (como la cuadrícula de Airtable) ----------
   const ANCHO_COL_ABRIR = 92;
@@ -2021,6 +2109,252 @@
       tr.appendChild(td);
     });
     return tr;
+  }
+
+  // ---------- Fila nueva en la cuadrícula (2026-12-02) ----------
+  // Se llena celda por celda con los mismos editores de la edición en línea
+  // (aquí solo cambian el valor en la página) y se crea con «✓ Guardar» en UNA
+  // escritura (mrGuardar sin id), así los obligatorios se revisan juntos.
+  // Lo que no se puede escribir al crear (fórmulas, lookups, automáticos…)
+  // se ve bloqueado y nunca se manda. Los archivos se suben al terminar de
+  // crear (Airtable necesita el registro).
+  const vacioValor = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+
+  function filaBorrador(ctx, b, { consulta, conFiltro = {}, alTerminar }) {
+    const { m, columnas, nombres } = ctx;
+    const tr = crear("tr", "fila-borrador");
+    const trAviso = crear("tr", "aviso-borrador");
+    const tdAviso = crear("td", "");
+    tdAviso.colSpan = columnas.length + 1;
+    trAviso.appendChild(tdAviso);
+    const nivel = (c) => b.niveles[c.campo] || "no";
+    const obligatorio = (c) => (m.obligatorios || []).includes(c.campo) && nivel(c) !== "no";
+    const pintarAviso = (texto = "", error = false) => {
+      tdAviso.innerHTML = "";
+      const filtro = Object.keys(conFiltro).filter((n) => !vacioValor(b.campos[n]));
+      const partes = [];
+      if (texto) partes.push(crear("span", error ? "error-fila" : "", texto));
+      else {
+        partes.push(crear("span", "", "Fila nueva: toca cada celda para llenarla y luego «✓ Guardar»."));
+        if (filtro.length) partes.push(crear("span", "con-filtro", ` Nace con lo del filtro: ${filtro.map((n) => `${conFiltro[n]} = ${formatear(columnas.find((c) => c.campo === n) || m.campos.find((c) => c.campo === n) || { campo: n, tipo: "texto" }, b.campos[n], nombres)}`).join(" · ")}.`));
+        const fuera = filtro.filter((n) => !columnas.some((c) => c.campo === n));
+        if (fuera.length) partes.push(crear("span", "ayuda", " (algunos no están en las columnas de esta vista)"));
+      }
+      partes.forEach((p) => tdAviso.appendChild(p));
+    };
+
+    // Columna de la casilla: ✓ Guardar y ✕ Descartar.
+    const tdAcc = crear("td", "col-abrir");
+    const cajaAcc = crear("div", "acciones-borrador");
+    const bOk = crear("button", "btn btn-rosa btn-chico", "✓");
+    bOk.type = "button";
+    bOk.title = "Guardar el registro nuevo";
+    bOk.setAttribute("aria-label", "Guardar el registro nuevo");
+    const bX = crear("button", "btn btn-borde btn-chico", "✕");
+    bX.type = "button";
+    bX.title = "Descartar la fila nueva";
+    bX.setAttribute("aria-label", "Descartar la fila nueva");
+    cajaAcc.appendChild(bOk);
+    cajaAcc.appendChild(bX);
+    tdAcc.appendChild(cajaAcc);
+    tr.appendChild(tdAcc);
+
+    const celdas = new Map();
+    columnas.forEach((c, i) => {
+      const td = crear("td");
+      td.dataset.campo = c.campo;
+      celdas.set(c.campo, td);
+      const n = nivel(c);
+      const esArchivo = c.tipo === "adjuntos" && n !== "no";
+      const editable = (editableEnCelda(c) && n !== "no") || esArchivo;
+      const pintar = () => {
+        td.innerHTML = "";
+        const v = b.campos[c.campo];
+        if (esArchivo) {
+          const lista = b.archivos[c.campo] || [];
+          td.textContent = lista.length ? `📎 ${lista.map((f) => f.name).join(", ")}` : "📎 Adjuntar";
+        } else if (!editable) td.textContent = "🔒";
+        else if (vacioValor(v)) td.appendChild(crear("span", "placeholder-celda", obligatorio(c) ? "obligatorio *" : ""));
+        else contenidoCelda(td, c, { campos: b.campos, niveles: b.niveles, calc: {} }, nombres);
+        td.className = (editable ? "ed" + (n === "direccion" ? (cubre(m, c) ? " permiso" : " dir") : "") : "bloq" + (c.automatico || c.calculado ? " auto" : "")) + (i === 0 ? " col-principal" : "") + (obligatorio(c) && vacioValor(v) ? " falta" : "");
+        td.tabIndex = editable ? 0 : -1;
+        td.title = editable
+          ? esArchivo
+            ? "Elige el archivo: se sube al guardar el registro"
+            : n === "direccion"
+              ? cubre(m, c) ? "Con tu permiso" : "🔐 Pide la Clave de Dirección"
+              : obligatorio(c) ? "Obligatorio · toca para llenar" : "Toca para llenar"
+          : c.automatico || c.calculado ? "Automático: lo llena Airtable, no se escribe al crear" : "No se llena al crear desde el panel";
+      };
+      pintar();
+      let abierto = false;
+      const abrir = () => {
+        if (abierto || !editable || b.guardando) return;
+        if (esArchivo) {
+          const input = crear("input");
+          input.type = "file";
+          input.multiple = true;
+          input.accept = "image/*,.heic,.heif,.pdf,application/pdf";
+          input.addEventListener("change", () => {
+            const lista = [...(input.files || [])].filter((f) => {
+              if (f.size > 5 * 1024 * 1024) avisar(`«${f.name}» pesa más de 5 MB.`);
+              return f.size <= 5 * 1024 * 1024;
+            });
+            b.archivos[c.campo] = lista;
+            pintar();
+          });
+          input.click();
+          return;
+        }
+        if (c.tipo === "casilla") {
+          b.campos[c.campo] = !(b.campos[c.campo] === true);
+          pintar();
+          pintarAviso();
+          return;
+        }
+        abierto = true;
+        const original = valorEditable(c, b.campos[c.campo]);
+        const el = editorDe(m, c, original, nombres);
+        td.innerHTML = "";
+        const caja = crear("div", "editor-celda");
+        caja.appendChild(el.nodo);
+        td.appendChild(caja);
+        const conBotones = c.tipo === "vinculo" || (c.tipo === "opciones" && !c.una) || c.tipo === "textoLargo";
+        let listo = false;
+        const cerrar = (guardar) => {
+          if (listo) return;
+          listo = true;
+          abierto = false;
+          if (guardar) {
+            const v = el.valor();
+            if (vacioValor(v)) delete b.campos[c.campo];
+            else b.campos[c.campo] = v;
+          }
+          pintar();
+          pintarAviso();
+        };
+        if (conBotones) {
+          const bb = crear("div", "botones-celda");
+          const ok = crear("button", "btn btn-rosa btn-chico", "✓");
+          ok.type = "button";
+          ok.setAttribute("aria-label", "Listo");
+          ok.addEventListener("click", () => cerrar(true));
+          const x = crear("button", "btn btn-borde btn-chico", "✕");
+          x.type = "button";
+          x.setAttribute("aria-label", "Cancelar");
+          x.addEventListener("click", () => cerrar(false));
+          bb.appendChild(ok);
+          bb.appendChild(x);
+          caja.appendChild(bb);
+        }
+        const input = el.nodo.matches("input,select,textarea") ? el.nodo : el.nodo.querySelector("input,select,textarea");
+        if (input) {
+          input.focus();
+          input.addEventListener("keydown", (ev) => {
+            if (ev.key === "Escape") {
+              ev.preventDefault();
+              cerrar(false);
+              td.focus();
+            } else if (ev.key === "Enter" && !(input.tagName === "TEXTAREA" && !ev.ctrlKey) && c.tipo !== "vinculo") {
+              ev.preventDefault();
+              cerrar(true);
+              // Enter pasa a la siguiente celda que se puede llenar.
+              let sig = td.nextElementSibling;
+              while (sig && sig.tabIndex < 0) sig = sig.nextElementSibling;
+              if (sig) sig.focus();
+            }
+          });
+          if (!conBotones) {
+            if (input.tagName === "SELECT") input.addEventListener("change", () => cerrar(true));
+            input.addEventListener("blur", () => setTimeout(() => !listo && document.activeElement && !caja.contains(document.activeElement) && cerrar(true), 120));
+          }
+        }
+      };
+      td.addEventListener("click", (ev) => {
+        if (ev.target.closest(".editor-celda")) return;
+        abrir();
+      });
+      td.addEventListener("keydown", (ev) => {
+        if (abierto || ev.target !== td) return;
+        if (ev.key === "Enter" || ev.key === "F2") {
+          ev.preventDefault();
+          abrir();
+        }
+      });
+      tr.appendChild(td);
+    });
+    pintarAviso();
+
+    const terminar = (reg, cumple) => {
+      tr.remove();
+      trAviso.remove();
+      alTerminar(reg, cumple);
+    };
+    bX.addEventListener("click", async () => {
+      const algo = Object.keys(b.campos).some((n) => !vacioValor(b.campos[n]) && !Object.prototype.hasOwnProperty.call(conFiltro, n)) || Object.values(b.archivos).some((l) => l.length);
+      if (algo && !(await ventana({ titulo: "Descartar la fila nueva", cuerpo: "Lo que llenaste en esta fila no se guarda.", aceptar: "Descartar" }))) return;
+      terminar(null);
+    });
+    bOk.addEventListener("click", async () => {
+      if (b.guardando) return;
+      // Solo lo que se puede escribir al crear; nada vacío.
+      const cambios = {};
+      Object.entries(b.campos).forEach(([n, v]) => {
+        if ((b.niveles[n] || "no") !== "no" && !vacioValor(v)) cambios[n] = v;
+      });
+      const faltan = (m.obligatorios || []).filter((n) => (b.niveles[n] || "no") !== "no" && vacioValor(cambios[n]));
+      if (faltan.length) {
+        const etq = faltan.map((n) => (columnas.find((c) => c.campo === n) || m.campos.find((c) => c.campo === n) || { etiqueta: n }).etiqueta);
+        const noVisibles = faltan.filter((n) => !celdas.has(n));
+        celdas.forEach((td, n) => td.classList.toggle("falta", faltan.includes(n)));
+        return pintarAviso(`⚠️ Falta: ${etq.join(", ")}.` + (noVisibles.length ? " Algunos no están en las columnas de esta vista: agrégalos con «▦ Columnas» o usa la ficha (botón ↗ «Nuevo» en celular)." : ""), true);
+      }
+      if (!Object.keys(cambios).length && !m.crearVacio) return pintarAviso("⚠️ Llena al menos un dato.", true);
+      const defDe = (n) => columnas.find((c) => c.campo === n) || m.campos.find((c) => c.campo === n) || { campo: n, extra: true };
+      const pideDireccion = !tengoPermiso(`${m.id}.crear`) || Object.keys(cambios).some((n) => b.niveles[n] === "direccion" && !cubre(m, defDe(n)));
+      b.guardando = true;
+      bOk.disabled = true;
+      tr.classList.add("guardando");
+      pintarAviso("Guardando…");
+      let r;
+      try {
+        r = await conClaveSiHaceFalta("Crear registros en esta tabla pide tu permiso «Crear registros» o la Clave de Dirección.", pideDireccion, (claveDireccion) =>
+          api("mrGuardar", { modulo: m.id, cambios, consulta: consulta(), claveDireccion })
+        );
+      } catch (e) {
+        // No se guardó: la fila se queda con lo escrito y el motivo.
+        b.guardando = false;
+        bOk.disabled = false;
+        tr.classList.remove("guardando");
+        if (e.datos && e.datos.campo && celdas.has(e.datos.campo)) celdas.get(e.datos.campo).classList.add("falta");
+        return pintarAviso("⚠️ No se guardó: " + e.message, true);
+      }
+      b.guardando = false;
+      bOk.disabled = false;
+      tr.classList.remove("guardando");
+      if (!r) return pintarAviso();
+      const reg = r.registros[0];
+      Object.assign(nombres, r.nombres || {});
+      // Archivos: se suben ya con el registro creado.
+      const pendientes = Object.entries(b.archivos).flatMap(([campo, lista]) => lista.map((f) => ({ campo, f })));
+      let fallaron = 0;
+      for (const { campo, f } of pendientes) {
+        try {
+          const base64 = await new Promise((resolve, reject) => {
+            const lector = new FileReader();
+            lector.onload = () => resolve(String(lector.result).split(",")[1] || "");
+            lector.onerror = () => reject(new Error("No se pudo leer el archivo."));
+            lector.readAsDataURL(f);
+          });
+          await api("mrSubirAdjunto", { modulo: m.id, id: reg.id, campo, archivoBase64: base64, nombre: f.name });
+        } catch (e) {
+          fallaron++;
+        }
+      }
+      avisar(fallaron ? `✅ Creado, pero ${fallaron} archivo${fallaron === 1 ? "" : "s"} no se subi${fallaron === 1 ? "ó" : "eron"}: súbelo${fallaron === 1 ? "" : "s"} desde la ficha.` : r.cumpleFiltro === false ? "✅ Creado. ⚠️ No cumple el filtro de esta vista." : "✅ Creado.");
+      terminar(reg, r.cumpleFiltro);
+    });
+    return { tr, trAviso };
   }
 
   // Celular: la tarjeta abre la ficha; «✏️» abre un editor pequeño con los
@@ -3065,6 +3399,26 @@
     };
   }
 
+  // Con qué nace un registro nuevo (la ficha «Nuevo» y la fila nueva de la
+  // cuadrícula): fecha de hoy, estado de siempre… Los filtros de la lista y
+  // el link (desde la ficha de una alumna) van encima.
+  function valoresInicialesNuevo(m) {
+    const v = {};
+    const hoy = hoyGuatemala();
+    if (m.id === "alumnas") v.ESTADO = "ACTIVA";
+    if (m.id === "pagosEspeciales" && (m.campos.find((c) => c.campo === "AÑO") || {}).opciones?.includes(hoy.slice(0, 4))) v["AÑO"] = hoy.slice(0, 4);
+    if (m.id === "abonos") v["ESTADO REVISION"] = "Confirmado"; // lo que cobra Recepción ya está revisado
+    if (m.id === "asistencia") v.ESTADO = "✅ Presente"; // hora y método RECEPCION los pone el Worker
+    if (m.id === "prospectos") v.FECHA = hoy;
+    if (m.id === "ventaUniformes") {
+      v["FECHA VENTA"] = hoy;
+      v["CANTIDAD VENDIDA"] = 1;
+    }
+    if (m.id === "ebiLink") v.FECHA = hoy;
+    if (m.id === "ingresos") v["FECHA DE PAGO"] = hoy;
+    return v;
+  }
+
   function verNuevo(vista, m, params) {
     const titulos = TITULOS_NUEVO;
     const ayuda =
@@ -3087,14 +3441,12 @@
       prellenado["AÑO"] = hoy;
       prellenado.ESTADO = "PENDIENTE";
     }
-    if (m.id === "alumnas") prellenado.ESTADO = "ACTIVA";
+    Object.assign(prellenado, valoresInicialesNuevo(m));
     if (m.id === "pagosEspeciales") {
       if (/^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
         prellenado.ALUMNA = [alumna];
         nombres[alumna] = params.get("nombre") || "Alumna";
       }
-      const anio = hoyGuatemala().slice(0, 4);
-      if ((m.campos.find((c) => c.campo === "AÑO") || {}).opciones?.includes(anio)) prellenado["AÑO"] = anio;
     }
     if (m.id === "abonos") {
       // Desde la ficha del pago especial; la alumna la pone el Worker.
@@ -3103,8 +3455,6 @@
         prellenado["PAGO ESPECIAL"] = [pe];
         nombres[pe] = params.get("nombre") || "Pago especial";
       }
-      // Lo que cobra Recepción ya está revisado.
-      prellenado["ESTADO REVISION"] = "Confirmado";
     }
     if (m.id === "asistencia") {
       // Queda con la hora de este momento y método RECEPCION (lo pone el Worker).
@@ -3112,12 +3462,8 @@
         prellenado.ALUMNA = [alumna];
         nombres[alumna] = params.get("nombre") || "Alumna";
       }
-      prellenado.ESTADO = "✅ Presente";
     }
-    if (m.id === "prospectos") prellenado.FECHA = hoyGuatemala();
     if (m.id === "ventaUniformes") {
-      prellenado["FECHA VENTA"] = hoyGuatemala();
-      prellenado["CANTIDAD VENDIDA"] = 1;
       if (/^rec[A-Za-z0-9]{14}$/.test(alumna || "")) {
         prellenado.ALUMNAS = [alumna];
         nombres[alumna] = params.get("nombre") || "Alumna";
@@ -3134,9 +3480,7 @@
         prellenado.ALUMNAS = [alumna];
         nombres[alumna] = params.get("nombre") || "Alumna";
       }
-      prellenado.FECHA = hoyGuatemala();
     }
-    if (m.id === "ingresos") prellenado["FECHA DE PAGO"] = hoyGuatemala();
     pintarFicha(caja, m, { registro: { campos: {}, niveles: m.nivelesAlCrear }, nombres }, {
       creando: true,
       prellenado,
