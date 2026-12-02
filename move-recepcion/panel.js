@@ -873,6 +873,27 @@
       /* sin almacenamiento: no se recuerda */
     }
   };
+  // Filtros del panel encima de una vista de Airtable (2026-12-02): se
+  // recuerdan por persona y por vista; abrir la vista otra vez los trae.
+  const llaveExtrasVista = (m, vid) => `mr_vista_extra:${(sesion && sesion.usuario && sesion.usuario.id) || ""}:${m.id}@${vid}`;
+  const leerExtrasVista = (m, vid) => {
+    try {
+      return JSON.parse(localStorage.getItem(llaveExtrasVista(m, vid)) || "null");
+    } catch (e) {
+      return null;
+    }
+  };
+  const guardarExtrasVista = (m, vid, extras) => {
+    try {
+      if (extras) localStorage.setItem(llaveExtrasVista(m, vid), JSON.stringify(extras));
+      else localStorage.removeItem(llaveExtrasVista(m, vid));
+    } catch (x) {
+      /* sin almacenamiento: no se recuerda */
+    }
+  };
+  // Cuántos filtros del panel hay (arriba, «⚙ Filtrar», búsqueda y orden).
+  const contarExtras = (e) =>
+    Object.values(e.filtros || {}).filter(Boolean).length + ((e.filtroAvanzado && e.filtroAvanzado.condiciones) || []).length + (e.buscar ? 1 : 0) + ((e.orden || []).length ? 1 : 0);
   const ETIQUETAS_OP = {
     contiene: "contiene", noContiene: "no contiene", es: "es", noEs: "no es", vacio: "está vacío", noVacio: "no está vacío",
     "=": "=", "!=": "≠", "<": "<", ">": ">", "<=": "≤", ">=": "≥", cualquiera: "es cualquiera de", ninguno: "no es ninguno de",
@@ -1266,7 +1287,8 @@
       estadoL.filtroAvanzado = { y: "and", condiciones: [] };
       estadoL.orden = [];
       estadoL.rapido = "";
-      estadoL.vistaAirtable = null;
+      // Con una vista de Airtable: vuelve a la vista tal cual (la vista se
+      // quita con su propio «✕ Quitar vista»).
       controles.forEach((x) => {
         x.poner("");
         estadoL.filtros[x.f.campo] = "";
@@ -1282,8 +1304,16 @@
       avisoVista.innerHTML = "";
       avisoVista.hidden = !estadoL.vistaAirtable;
       if (!estadoL.vistaAirtable) return;
-      avisoVista.appendChild(crear("span", "", `🟦 Vista de Airtable: ${estadoL.vistaAirtable.nombre}`));
-      const x = crear("button", "btn-enlace", "✕ Quitar");
+      const n = contarExtras(estadoL);
+      avisoVista.appendChild(crear("span", "", `🟦 Vista de Airtable: ${estadoL.vistaAirtable.nombre}${n ? ` + ${n} filtro${n === 1 ? "" : "s"}` : " (tal cual)"}`));
+      if (n) {
+        const q = crear("button", "btn-enlace", "✕ Quitar filtros extra");
+        q.type = "button";
+        q.title = "Volver a la vista de Airtable tal cual";
+        q.addEventListener("click", () => bQuitar.click());
+        avisoVista.appendChild(q);
+      }
+      const x = crear("button", "btn-enlace", "✕ Quitar vista");
       x.type = "button";
       x.addEventListener("click", () => {
         estadoL.vistaAirtable = null;
@@ -1442,7 +1472,8 @@
       bFiltrar.textContent = n ? `⚙ Filtrar (${n})` : "⚙ Filtrar";
       bFiltrar.classList.toggle("activo", n > 0 && !estadoL.rapido);
       bOrden.textContent = estadoL.orden.length ? `↕ Ordenar (${estadoL.orden.length})` : "↕ Ordenar";
-      bQuitar.hidden = !hayFiltro() && !estadoL.orden.length;
+      bQuitar.hidden = estadoL.vistaAirtable ? !contarExtras(estadoL) : !hayFiltro() && !estadoL.orden.length;
+      bQuitar.textContent = estadoL.vistaAirtable ? "✕ Quitar filtros extra" : "✕ Quitar filtros";
       pintarAvisoVista();
     };
     let pedidoConteo = 0;
@@ -1457,6 +1488,12 @@
         const r = await api("mrContar", consulta());
         if (n !== pedidoConteo) return;
         const encima = estadoL.vistaAirtable ? controles.filter((x) => estadoL.filtros[x.f.campo]).map((x) => `${x.f.etiqueta}: ${textoFiltroArriba(x.f, estadoL.filtros[x.f.campo])}`) : [];
+        if (estadoL.vistaAirtable) {
+          const nCond = estadoL.filtroAvanzado.condiciones.length;
+          if (nCond) encima.push(estadoL.rapido ? estadoL.rapido : `⚙ ${nCond} condici${nCond === 1 ? "ón" : "ones"}`);
+          if (estadoL.buscar) encima.push(`Buscar: «${estadoL.buscar}»`);
+          if (estadoL.orden.length) encima.push("orden propio");
+        }
         resumenFiltro.textContent = `${r.mas ? "Más de " : ""}${r.cantidad.toLocaleString("es-GT")} registro${r.cantidad === 1 ? "" : "s"} con este filtro` + (r.campoSuma ? ` · Suma de ${r.campoSuma}: ${quetzales(r.suma)}` : "") + (encima.length ? ` · además de la vista: ${encima.join(", ")}` : "");
       } catch (e) {
         if (n === pedidoConteo) resumenFiltro.textContent = "";
@@ -1585,6 +1622,10 @@
       estado.textContent = "Cargando…";
       if (desdeCero) {
         guardarEstadoLista(m, estadoL);
+        if (estadoL.vistaAirtable) {
+          const extras = { buscar: estadoL.buscar, filtros: estadoL.filtros, filtroAvanzado: estadoL.filtroAvanzado, orden: estadoL.orden, rapido: estadoL.rapido };
+          guardarExtrasVista(m, estadoL.vistaAirtable.id, contarExtras(extras) ? extras : null);
+        }
         pintarBarra();
         contar();
       }
@@ -1852,7 +1893,12 @@
         info.type = "button";
         info.appendChild(crear("b", "", "🟦 " + v.nombre));
         info.appendChild(crear("small", "", (v.tipo === "grid" ? "cuadrícula" : v.tipo) + (v.columnas.length ? ` · ${v.columnas.length} columnas${v.totalVisibles > v.columnas.length ? ` (de ${v.totalVisibles} visibles)` : ""}` : " · columnas del panel")));
-        info.addEventListener("click", () => abrir({ nombre: v.nombre, vistaAirtable: { id: v.id, nombre: v.nombre }, columnas: v.columnas, filtros: {}, filtroAvanzado: { y: "and", condiciones: [] }, orden: [], buscar: "", rapido: "" }));
+        const extras = leerExtrasVista(m, v.id);
+        const nExtras = extras ? contarExtras(extras) : 0;
+        if (nExtras) info.appendChild(crear("small", "", ` · + ${nExtras} filtro${nExtras === 1 ? "" : "s"} tuyo${nExtras === 1 ? "" : "s"}`));
+        info.addEventListener("click", () =>
+          abrir({ nombre: v.nombre, vistaAirtable: { id: v.id, nombre: v.nombre }, columnas: v.columnas, filtros: (extras && extras.filtros) || {}, filtroAvanzado: (extras && extras.filtroAvanzado) || { y: "and", condiciones: [] }, orden: (extras && extras.orden) || [], buscar: (extras && extras.buscar) || "", rapido: (extras && extras.rapido) || "" })
+        );
         f.appendChild(info);
         cuerpo.appendChild(f);
       });
