@@ -902,6 +902,41 @@
     hoyOAntes: "hoy o antes", ultimosDias: "últimos N días", proximosDias: "próximos N días", exacta: "es la fecha", antes: "antes de",
     despues: "después de", entre: "entre",
   };
+  // «Estado es INTERESADA · Fecha es este mes» (con «o» si la regla es «o»).
+  const diaLegible = (iso) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ""))) return String(iso || "");
+    const [a, mes, d] = iso.split("-").map(Number);
+    return `${d} ${["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"][mes - 1]} ${a}`;
+  };
+  function textoCondicion(m, cond) {
+    const def = (m.campos || []).find((c) => c.campo === cond.campo);
+    const campo = (def && def.etiqueta) || String(cond.campo || "").trim();
+    const op = String(cond.op || "");
+    const v = cond.valor;
+    const lista = (x) => (Array.isArray(x) ? x : [x]).map((y) => String(y).trim()).filter(Boolean).join(" o ");
+    const fechas = { hoy: "hoy", ayer: "ayer", manana: "mañana", estaSemana: "esta semana", semanaPasada: "la semana pasada", esteMes: "este mes", mesPasado: "el mes pasado", mesSiguiente: "el mes siguiente", esteAnio: "este año" };
+    if (fechas[op]) return `${campo} es ${fechas[op]}`;
+    switch (op) {
+      case "vacio": return `${campo} está vacío`;
+      case "noVacio": return `${campo} no está vacío`;
+      case "marcada": return `${campo} está marcada`;
+      case "noMarcada": return `${campo} no está marcada`;
+      case "hoyOAntes": return `${campo} es hoy o antes`;
+      case "ultimosDias": return `${campo} en los últimos ${Number(v) || 0} días`;
+      case "proximosDias": return `${campo} en los próximos ${Number(v) || 0} días`;
+      case "exacta": return `${campo} es ${diaLegible(v)}`;
+      case "antes": return `${campo} antes del ${diaLegible(v)}`;
+      case "despues": return `${campo} después del ${diaLegible(v)}`;
+      case "entre": return `${campo} entre ${diaLegible(v)} y ${diaLegible(cond.valor2)}`;
+      case "cualquiera": return `${campo} es ${lista(v)}`;
+      case "ninguno": return `${campo} no es ${lista(v)}`;
+      default: return `${campo} ${ETIQUETAS_OP[op] || op} ${lista(v)}`.trim();
+    }
+  }
+  const textoCondiciones = (m, f) => {
+    const conds = (f && f.condiciones) || [];
+    return conds.map((c) => textoCondicion(m, c)).join(f && f.y === "or" && conds.length > 1 ? " o " : " · ");
+  };
   const OPS = {
     texto: ["contiene", "noContiene", "es", "noEs", "vacio", "noVacio"],
     numero: ["=", "!=", "<", ">", "<=", ">=", "vacio", "noVacio"],
@@ -1477,9 +1512,29 @@
       pintarAvisoVista();
     };
     let pedidoConteo = 0;
+    let ultimoConteo = null;
+    // Fila nueva o recién creados abajo (con su aviso): la lista no está vacía.
+    const hayNuevosVisibles = () => Boolean(tbodyNuevos.querySelector("tr.fila-borrador, tr.fuera-filtro")) || [...tbodyNuevos.children].some((tr) => !tr.classList.contains("aviso-borrador"));
+    const pintarVacio = () => {
+      estado.textContent = tbody.children.length || hayNuevosVisibles() ? "" : "No hay nada con este filtro.";
+    };
+    const pintarResumen = () => {
+      const r = ultimoConteo;
+      if (!r) return;
+      const encima = estadoL.vistaAirtable ? controles.filter((x) => estadoL.filtros[x.f.campo]).map((x) => `${x.f.etiqueta}: ${textoFiltroArriba(x.f, estadoL.filtros[x.f.campo])}`) : [];
+      if (estadoL.vistaAirtable) {
+        if (estadoL.filtroAvanzado.condiciones.length) encima.push(textoCondiciones(m, estadoL.filtroAvanzado));
+        if (estadoL.buscar) encima.push(`Buscar: «${estadoL.buscar}»`);
+        if (estadoL.orden.length) encima.push("orden propio");
+      }
+      const nuevos = !r.cantidad && hayNuevosVisibles();
+      const cuantos = nuevos ? (tbodyNuevos.querySelector("tr.fila-borrador") ? "Solo la fila nueva de abajo" : "Ninguno cumple este filtro, salvo lo que acabas de crear (abajo)") : `${r.mas ? "Más de " : ""}${r.cantidad.toLocaleString("es-GT")} registro${r.cantidad === 1 ? "" : "s"} con este filtro`;
+      resumenFiltro.textContent = cuantos + (r.campoSuma && !nuevos ? ` · Suma de ${r.campoSuma}: ${quetzales(r.suma)}` : "") + (encima.length ? ` · además de la vista: ${encima.join(" · ")}` : "");
+    };
     const contar = async () => {
       const n = ++pedidoConteo;
       if (!hayFiltro()) {
+        ultimoConteo = null;
         resumenFiltro.textContent = "";
         return;
       }
@@ -1487,14 +1542,8 @@
       try {
         const r = await api("mrContar", consulta());
         if (n !== pedidoConteo) return;
-        const encima = estadoL.vistaAirtable ? controles.filter((x) => estadoL.filtros[x.f.campo]).map((x) => `${x.f.etiqueta}: ${textoFiltroArriba(x.f, estadoL.filtros[x.f.campo])}`) : [];
-        if (estadoL.vistaAirtable) {
-          const nCond = estadoL.filtroAvanzado.condiciones.length;
-          if (nCond) encima.push(estadoL.rapido ? estadoL.rapido : `⚙ ${nCond} condici${nCond === 1 ? "ón" : "ones"}`);
-          if (estadoL.buscar) encima.push(`Buscar: «${estadoL.buscar}»`);
-          if (estadoL.orden.length) encima.push("orden propio");
-        }
-        resumenFiltro.textContent = `${r.mas ? "Más de " : ""}${r.cantidad.toLocaleString("es-GT")} registro${r.cantidad === 1 ? "" : "s"} con este filtro` + (r.campoSuma ? ` · Suma de ${r.campoSuma}: ${quetzales(r.suma)}` : "") + (encima.length ? ` · además de la vista: ${encima.join(", ")}` : "");
+        ultimoConteo = r;
+        pintarResumen();
       } catch (e) {
         if (n === pedidoConteo) resumenFiltro.textContent = "";
       }
@@ -1528,7 +1577,11 @@
         conFiltro: nuevoDatos.etiquetas,
         alTerminar: (reg, cumple) => {
           borrador = null;
-          if (!reg) return;
+          if (!reg) {
+            pintarVacio();
+            pintarResumen();
+            return;
+          }
           const tr = filaEditable(ctx, reg);
           tbodyNuevos.appendChild(tr);
           if (cumple === false) {
@@ -1543,11 +1596,17 @@
             fijadas.set(reg.id, tr);
           }
           movil.prepend(tarjetaMovilEditable(ctx, reg));
-          estado.textContent = "";
+          // Lo creado que cumple el filtro cuenta: se vuelve a contar.
+          if (cumple === false) {
+            pintarVacio();
+            pintarResumen();
+          } else contar();
         },
       }));
       tbodyNuevos.appendChild(borrador.tr);
       tbodyNuevos.appendChild(borrador.trAviso);
+      pintarVacio();
+      pintarResumen();
       borrador.tr.scrollIntoView({ block: "nearest" });
       const primera = borrador.tr.querySelector("td.ed");
       if (primera) primera.focus();
@@ -1663,7 +1722,7 @@
           total.hidden = r.total === null || r.total === undefined;
           total.textContent = total.hidden ? "" : `Total de lo filtrado: ${quetzales(r.total)}`;
         }
-        estado.textContent = tbody.children.length ? "" : "No hay nada con este filtro.";
+        pintarVacio();
         mas.innerHTML = "";
         if (cursor) {
           const b = crear("button", "btn btn-borde", "Cargar más");
