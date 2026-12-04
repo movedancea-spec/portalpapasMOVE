@@ -1767,6 +1767,9 @@ overflow-wrap:anywhere;
   display:flex; align-items:center; gap:10px; margin:8px 0 4px; padding:8px 10px;
   border:1px solid #e5e5e5; border-radius:12px; background:#fafafa; min-width:0;
 }
+/* .pista-campo trae margin-top:-4px (va pegada a un campo); debajo de
+   «📎 Adjuntar archivo» o de la caja del archivo se encimaba con el botón. */
+#vistaVcWhatsapp .vc-wa-adjunto + .pista-campo{ margin-top:12px; }
 .vc-wa-adjunto-mini{ width:56px; height:56px; object-fit:cover; border-radius:8px; flex:none; }
 .vc-wa-adjunto-icono{ font-size:34px; line-height:1; flex:none; }
 .vc-wa-adjunto-datos{ flex:1; min-width:0; font-size:14px; }
