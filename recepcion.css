@@ -1763,6 +1763,19 @@ overflow-wrap:anywhere;
 .vc-wa-seleccion label{ display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-bottom:1px solid #f0f0f0; font-size:14px; }
 .vc-wa-seleccion label:last-child{ border-bottom:none; }
 .vc-wa-seleccion small{ display:block; color:#777; }
+.vc-wa-adjunto{
+  display:flex; align-items:center; gap:10px; margin:8px 0 4px; padding:8px 10px;
+  border:1px solid #e5e5e5; border-radius:12px; background:#fafafa; min-width:0;
+}
+.vc-wa-adjunto-mini{ width:56px; height:56px; object-fit:cover; border-radius:8px; flex:none; }
+.vc-wa-adjunto-icono{ font-size:34px; line-height:1; flex:none; }
+.vc-wa-adjunto-datos{ flex:1; min-width:0; font-size:14px; }
+.vc-wa-adjunto-datos strong{ display:block; overflow-wrap:anywhere; }
+.vc-wa-adjunto-datos small{ display:block; color:#777; }
+.vc-wa-burbuja-archivo{ margin:8px 0 -6px; background:#e7fbd8; border-radius:12px 12px 0 0; padding:8px 12px 0; font-size:14px; }
+.vc-wa-burbuja-archivo img{ display:block; max-width:100%; max-height:260px; border-radius:8px; }
+.vc-wa-burbuja-archivo .vc-wa-pdf{ display:flex; gap:8px; align-items:center; background:white; border-radius:8px; padding:8px 10px; overflow-wrap:anywhere; }
+.vc-wa-burbuja-archivo + .vc-wa-burbuja{ border-radius:0 0 12px 12px; margin-top:0; }
 .vc-wa-burbuja{
   white-space:pre-wrap; overflow-wrap:anywhere; background:#e7fbd8; border-radius:12px;
   padding:10px 12px; margin:8px 0 12px; font-size:14.5px; line-height:1.4;

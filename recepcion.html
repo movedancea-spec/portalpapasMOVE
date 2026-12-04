@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="recepcion.css?v=video-show-v3" />
+<link rel="stylesheet" href="recepcion.css?v=wa-adjunto-v1" />
 </head>
 <body>
 
@@ -1714,6 +1714,18 @@
         </div>
         <p class="mensaje-form" id="mensajeVcWaPlantilla" role="status"></p>
 
+        <p class="etiqueta-campo">Archivo (opcional)</p>
+        <input type="file" id="inputVcWaArchivo" accept="application/pdf,.pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif,.jpg,.jpeg,.png" hidden />
+        <button class="btn-secundario btn-chico" id="btnVcWaAdjuntar" type="button">📎 Adjuntar archivo</button>
+        <div class="vc-wa-adjunto" id="cajaVcWaAdjunto" hidden>
+          <img class="vc-wa-adjunto-mini" id="imgVcWaAdjunto" alt="Foto adjunta" hidden />
+          <span class="vc-wa-adjunto-icono" id="iconoVcWaAdjunto" aria-hidden="true" hidden>📄</span>
+          <span class="vc-wa-adjunto-datos"><strong id="nombreVcWaAdjunto"></strong><small id="tamanoVcWaAdjunto"></small></span>
+          <button class="btn-secundario btn-chico" id="btnVcWaQuitarAdjunto" type="button">✕ Quitar</button>
+        </div>
+        <p class="pista-campo">PDF o foto (JPG, PNG o HEIC; las HEIC se convierten a JPG), máximo 10 MB, un archivo por envío. No se guarda en la plantilla. El mensaje va como texto del archivo y el PDF llega con su nombre.</p>
+        <p class="mensaje-form" id="mensajeVcWaAdjunto" role="status"></p>
+
         <p class="etiqueta-campo">¿A quién se le manda?</p>
         <div class="chips-contenedor" id="opcionesVcWaFiltro">
           <button class="chip activo" type="button" data-vc-wa-filtro="todas">Todas las inscritas</button>
@@ -1739,6 +1751,7 @@
           <ul class="vc-codigos-sin" id="listaVcWaAvisos"></ul>
           <p class="etiqueta-campo">Ver el mensaje de</p>
           <select id="selectVcWaPrevia" class="input-select"></select>
+          <div class="vc-wa-burbuja-archivo" id="archivoVcWaPrevia" hidden></div>
           <div class="vc-wa-burbuja" id="textoVcWaPrevia"></div>
           <button class="btn-grande btn-siguiente" id="btnVcWaEnviar" type="button">📲 Enviar</button>
           <p class="etiqueta-campo">Probar en mi número</p>
@@ -1758,7 +1771,7 @@
 
 </div>
 
-<script src="recepcion.js?v=sin-horario-v1"></script>
+<script src="recepcion.js?v=wa-adjunto-v1"></script>
 <script src="recepcion-video-show.js?v=video-show-v4"></script>
 <!-- Código QR de los links de las fichas, dibujado aquí mismo (sin
      mandar el link a un servicio de afuera). -->

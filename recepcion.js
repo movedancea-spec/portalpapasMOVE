@@ -7932,8 +7932,111 @@ function vcWaPayload() {
     ids: [...vcWaSeleccion],
     texto: el("inputVcWaTexto").value,
     nombre: el("inputVcWaNombre").value.trim(),
+    adjunto: vcWaAdjunto ? vcWaAdjunto.id : undefined,
   };
 }
+
+// ---- Archivo adjunto (2026-12-04) ----
+// Un PDF o una foto por envío. Se sube al Worker al elegirlo (queda en R2;
+// el Worker revisa la clave, el tipo por sus bytes y los 10 MB) y viaja
+// como "adjunto" (su id) en la vista previa, el envío y la prueba. Las
+// HEIC del iPhone se convierten a JPG aquí: WhatsApp no las muestra como
+// foto. Safari las abre solo; en Chrome se usa heic2any (cdnjs).
+const VC_WA_MAX_BYTES = 10 * 1024 * 1024;
+let vcWaAdjunto = null; // { id, nombre, tipo, foto, tamanoTexto, urlLocal }
+
+const vcWaMb = (n) => (n / 1024 / 1024).toFixed(1).replace(".", ",");
+const vcWaEsHeic = (f) => /image\/hei[cf]/i.test(f.type) || /\.(heic|heif)$/i.test(f.name);
+function vcWaTipoElegido(f) {
+  if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) return "pdf";
+  if (vcWaEsHeic(f)) return "heic";
+  if (/^image\/(jpeg|png)$/i.test(f.type) || /\.(jpe?g|png)$/i.test(f.name)) return "foto";
+  return "";
+}
+
+async function vcWaHeicAJpg(archivo) {
+  try {
+    return await comprimirFoto(archivo, 4000, 0.9); // Safari abre HEIC solo
+  } catch (e) {
+    if (!window.heic2any) await cargarScriptAmon("https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js");
+    const r = await window.heic2any({ blob: archivo, toType: "image/jpeg", quality: 0.9 });
+    return Array.isArray(r) ? r[0] : r;
+  }
+}
+
+function vcWaPintarAdjunto() {
+  const a = vcWaAdjunto;
+  el("cajaVcWaAdjunto").hidden = !a;
+  el("btnVcWaAdjuntar").textContent = a ? "📎 Cambiar archivo" : "📎 Adjuntar archivo";
+  if (!a) return;
+  el("imgVcWaAdjunto").hidden = !a.foto;
+  if (a.foto) el("imgVcWaAdjunto").src = a.urlLocal;
+  el("iconoVcWaAdjunto").hidden = a.foto;
+  el("nombreVcWaAdjunto").textContent = a.nombre;
+  el("tamanoVcWaAdjunto").textContent = `${a.foto ? "Foto" : "PDF"} · ${a.tamanoTexto}`;
+}
+
+function vcWaQuitarAdjunto() {
+  if (vcWaAdjunto && vcWaAdjunto.urlLocal) URL.revokeObjectURL(vcWaAdjunto.urlLocal);
+  vcWaAdjunto = null;
+  vcWaPintarAdjunto();
+}
+
+el("btnVcWaAdjuntar").addEventListener("click", () => el("inputVcWaArchivo").click());
+el("btnVcWaQuitarAdjunto").addEventListener("click", () => {
+  vcWaQuitarAdjunto();
+  vcMensaje("mensajeVcWaAdjunto", "Archivo quitado: el mensaje sale solo con texto.", "ok");
+  vcWaInvalidarPrevia();
+});
+
+el("inputVcWaArchivo").addEventListener("change", async () => {
+  const entrada = el("inputVcWaArchivo");
+  const archivo = entrada.files && entrada.files[0];
+  entrada.value = "";
+  if (!archivo) return;
+  const tipo = vcWaTipoElegido(archivo);
+  if (!tipo) {
+    vcMensaje("mensajeVcWaAdjunto", `«${archivo.name}» no se puede adjuntar: solo PDF o fotos JPG, PNG o HEIC.`, "error");
+    return;
+  }
+  if (tipo !== "heic" && archivo.size > VC_WA_MAX_BYTES) {
+    vcMensaje("mensajeVcWaAdjunto", `«${archivo.name}» pesa ${vcWaMb(archivo.size)} MB y el máximo es 10 MB. Mándalo más liviano.`, "error");
+    return;
+  }
+  const boton = el("btnVcWaAdjuntar");
+  boton.disabled = true;
+  vcWaInvalidarPrevia();
+  try {
+    let blob = archivo;
+    let nombre = archivo.name;
+    if (tipo === "heic") {
+      vcMensaje("mensajeVcWaAdjunto", "Convirtiendo la foto HEIC a JPG...");
+      try {
+        blob = await vcWaHeicAJpg(archivo);
+      } catch (e) {
+        throw new Error("No se pudo convertir la foto HEIC a JPG en este navegador. Ábrela en el iPhone o en Safari, o mándala como JPG.");
+      }
+      nombre = archivo.name.replace(/\.[^.]+$/, "") + ".jpg";
+      if (blob.size > VC_WA_MAX_BYTES) throw new Error(`La foto convertida pesa ${vcWaMb(blob.size)} MB y el máximo es 10 MB.`);
+    }
+    vcMensaje("mensajeVcWaAdjunto", "Subiendo el archivo...");
+    const resp = await fetch(`${WORKER_URL}/vcWhatsappAdjunto?nombre=${encodeURIComponent(nombre)}`, {
+      method: "POST",
+      headers: { "X-Clave-Recepcion": claveRecepcion, "Content-Type": "application/octet-stream" },
+      body: blob,
+    });
+    const datos = await resp.json().catch(() => ({}));
+    if (!resp.ok || !datos.success) throw new Error(datos.error || "No se pudo subir el archivo. Intenta de nuevo.");
+    vcWaQuitarAdjunto();
+    vcWaAdjunto = { ...datos.adjunto, urlLocal: datos.adjunto.foto ? URL.createObjectURL(blob) : "" };
+    vcWaPintarAdjunto();
+    vcMensaje("mensajeVcWaAdjunto", tipo === "heic" ? "✅ Foto convertida a JPG y adjuntada." : "✅ Archivo adjuntado.", "ok");
+  } catch (e) {
+    vcMensaje("mensajeVcWaAdjunto", e.message, "error");
+  } finally {
+    boton.disabled = false;
+  }
+});
 
 // Cualquier cambio (texto, destinatarias, temporada) obliga a ver la
 // vista previa otra vez antes de enviar.
@@ -8168,6 +8271,22 @@ function vcWaPintarBurbuja() {
   const m = vcWaPrevia && vcWaPrevia.mensajes[Number(el("selectVcWaPrevia").value) || 0];
   el("textoVcWaPrevia").textContent = m ? m.texto : "";
   el("textoVcWaPrevia").hidden = !m;
+  // El archivo, como lo verá la familia: la foto, o el PDF con nombre y tamaño.
+  const caja = el("archivoVcWaPrevia");
+  const a = vcWaPrevia && vcWaPrevia.adjunto;
+  caja.innerHTML = "";
+  caja.hidden = !m || !a;
+  if (!m || !a) return;
+  if (a.foto && vcWaAdjunto && vcWaAdjunto.id === a.id && vcWaAdjunto.urlLocal) {
+    const img = document.createElement("img");
+    img.src = vcWaAdjunto.urlLocal;
+    img.alt = a.nombre;
+    caja.appendChild(img);
+  } else {
+    const pdf = vcCrear("div", "vc-wa-pdf", a.foto ? "🖼️ " : "📄 ");
+    pdf.appendChild(vcCrear("span", "", `${a.nombre} · ${a.tamanoTexto}`));
+    caja.appendChild(pdf);
+  }
 }
 el("selectVcWaPrevia").addEventListener("change", vcWaPintarBurbuja);
 
@@ -8176,7 +8295,8 @@ el("btnVcWaEnviar").addEventListener("click", async () => {
   const n = vcWaPrevia.mensajes.length;
   const nombre = vcWaPrevia.payload.nombre || "Mensaje sin plantilla";
   const minutos = Math.max(1, Math.round(((n - 1) * 40) / 60));
-  if (!confirm(`¿Enviar «${nombre}» a ${n} responsable${n === 1 ? "" : "s"}?\n\nSe mandan uno por uno, con pausas de 20 a 60 segundos (unos ${minutos} min), a cualquier hora.\nPuedes cerrar esta pantalla: el envío sigue solo.`)) return;
+  const conArchivo = vcWaPrevia.adjunto ? ` con el archivo «${vcWaPrevia.adjunto.nombre}»` : "";
+  if (!confirm(`¿Enviar «${nombre}»${conArchivo} a ${n} responsable${n === 1 ? "" : "s"}?\n\nSe mandan uno por uno, con pausas de 20 a 60 segundos (unos ${minutos} min), a cualquier hora.\nPuedes cerrar esta pantalla: el envío sigue solo.`)) return;
   const boton = el("btnVcWaEnviar");
   boton.disabled = true;
   vcMensaje("mensajeVcWa", "Iniciando el envío...");
@@ -8226,7 +8346,7 @@ function vcWaPintarEstado(estado) {
   const v = estado.envio;
   el("cajaVcWaEnvio").hidden = !v;
   if (!v) return;
-  const nombre = `«${v.nombre}»${v.temporada ? ` (${v.temporada})` : ""}`;
+  const nombre = `«${v.nombre}»${v.temporada ? ` (${v.temporada})` : ""}${v.adjunto ? ` 📎 ${v.adjunto}` : ""}`;
   const hechos = v.enviados + v.errores;
   const titulo = el("textoVcWaEnvio");
   titulo.className = "vc-wa-envio-titulo" + (v.estado === "detenido" ? " vc-wa-detenido" : "");
