@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="recepcion.css?v=precios-v1" />
+<link rel="stylesheet" href="recepcion.css?v=catalogo-v1" />
 </head>
 <body>
 
@@ -626,12 +626,8 @@
       <span class="barra-titulo">💲 Precios y horarios</span>
     </div>
 
-    <p class="pista-campo">
-      La imagen de cada rango sale en <b>prueba.academiamovedance.com</b> (al elegir la edad) y en la <b>pantalla de horarios</b> de recepción. Al cambiarla, allá se ve en unos segundos.
-    </p>
-
     <div class="mapa-direccion">
-      <p class="pista-campo">🔒 Ver es libre; cambiar o regresar una imagen pide la Clave de Dirección.</p>
+      <p class="pista-campo">🔒 Ver es libre; guardar, cambiar o regresar pide la Clave de Dirección.</p>
       <div class="mapa-direccion-fila" id="filaPreciosClave">
         <input type="password" id="inputPreciosClaveDireccion" class="input-texto" placeholder="Clave de Dirección" autocomplete="off" />
         <button class="btn-secundario btn-chico" id="btnPreciosDesbloquear" type="button">🔓 Desbloquear</button>
@@ -644,12 +640,50 @@
     </div>
     <p class="mensaje-form" id="mensajePrecios"></p>
 
-    <div id="listaPrecios" class="precios-grid"><p class="lista-vacia">Cargando...</p></div>
-    <input type="file" id="inputPreciosArchivo" accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif" hidden />
+    <div class="chips-contenedor precios-pestanas">
+      <button class="chip activo" type="button" data-precios-pestana="Catalogo">📋 Catálogo</button>
+      <button class="chip" type="button" data-precios-pestana="Imagenes">🖼️ Imágenes</button>
+    </div>
 
-    <div class="separador-lista"></div>
-    <p class="subtitulo">Historial de cambios</p>
-    <div id="historialPrecios"><p class="lista-vacia">Cargando...</p></div>
+    <!-- Catálogo: lo que muestran los enlaces catalogo.html?edad=... (y el quiz). -->
+    <div id="preciosTabCatalogo">
+      <p class="pista-campo">
+        Es lo que ven las familias en los enlaces <b>academiamovedance.com/catalogo.html?edad=…</b> (y el quiz de pasillos). Los enlaces no cambian; al guardar, el cambio se ve de inmediato.
+      </p>
+      <p class="etiqueta-campo">Rango o sección</p>
+      <select id="selectCatSeccion" class="input-texto"></select>
+      <p class="pista-campo" id="catEnlace"></p>
+      <p class="mensaje-form" id="mensajeCatalogo"></p>
+      <div id="catEditor"><p class="lista-vacia">Cargando...</p></div>
+
+      <div class="cat-barra-guardar" id="catBarraGuardar">
+        <span class="cat-sin-guardar" id="catSinGuardar" hidden>● Cambios sin guardar</span>
+        <div class="precio-botones">
+          <button class="btn-secundario btn-chico" id="btnCatVerFamilia" type="button">👁 Ver como la familia</button>
+          <button class="btn-grande btn-siguiente btn-chico" id="btnCatGuardar" type="button" data-con-direccion>💾 Guardar 🔒</button>
+          <button class="btn-secundario btn-chico" id="btnCatDescartar" type="button" hidden>Descartar cambios</button>
+        </div>
+      </div>
+
+      <div class="separador-lista"></div>
+      <p class="subtitulo">Historial del catálogo</p>
+      <button class="btn-secundario btn-chico" id="btnCatRegresar" type="button" data-con-direccion hidden>↩️ Regresar a la versión anterior 🔒</button>
+      <div id="catConfirmarRegreso"></div>
+      <div id="historialCatalogo"><p class="lista-vacia">Cargando...</p></div>
+    </div>
+
+    <!-- Imágenes de precios por edad (prueba.academiamovedance.com y pantalla de horarios). -->
+    <div id="preciosTabImagenes" hidden>
+      <p class="pista-campo">
+        La imagen de cada rango sale en <b>prueba.academiamovedance.com</b> (al elegir la edad) y en la <b>pantalla de horarios</b> de recepción. Al cambiarla, allá se ve en unos segundos.
+      </p>
+      <div id="listaPrecios" class="precios-grid"><p class="lista-vacia">Cargando...</p></div>
+      <input type="file" id="inputPreciosArchivo" accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif" hidden />
+
+      <div class="separador-lista"></div>
+      <p class="subtitulo">Historial de imágenes</p>
+      <div id="historialPrecios"><p class="lista-vacia">Cargando...</p></div>
+    </div>
   </section>
 
   <!-- Ver grande (Precios y horarios) -->
@@ -1821,7 +1855,7 @@
 
 </div>
 
-<script src="recepcion.js?v=precios-v1"></script>
+<script src="recepcion.js?v=catalogo-v1"></script>
 <script src="recepcion-video-show.js?v=video-show-v4"></script>
 <!-- Código QR de los links de las fichas, dibujado aquí mismo (sin
      mandar el link a un servicio de afuera). -->

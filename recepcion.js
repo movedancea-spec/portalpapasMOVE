@@ -9699,6 +9699,16 @@ let preciosDatos = null;
 let preciosElegido = null; // { llave, blob, urlLocal, tipo }
 let preciosRegresando = "";
 let preciosSubiendo = false;
+// Estado del editor del catálogo (ver CATÁLOGO más abajo): aquí arriba
+// porque los candados de esta pantalla lo usan.
+let catDatos = null; // respuesta del Worker: { version, datos, historial, ... }
+let catBorrador = null; // { rangosEdad, grupos } que se está editando
+let catSeccion = "";
+let catRegresando = ""; // versión a la que se quiere volver (confirmación)
+let catGuardando = false;
+
+const catCopia = (o) => JSON.parse(JSON.stringify(o));
+const catHayCambios = () => Boolean(catDatos && catBorrador && JSON.stringify(catBorrador) !== JSON.stringify(catDatos.datos));
 
 const preciosEsc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function preciosFecha(iso) {
@@ -9727,16 +9737,30 @@ function pintarCandadosPrecios() {
   el("filaPreciosClave").hidden = Boolean(claveDireccion);
   el("estadoPreciosDireccion").hidden = !claveDireccion;
   el("cajaPreciosQuien").hidden = !claveDireccion;
-  document.querySelectorAll("#listaPrecios [data-con-direccion]").forEach((b) => {
-    b.disabled = !claveDireccion || preciosSubiendo;
+  document.querySelectorAll("#pantallaPrecios [data-con-direccion]").forEach((b) => {
+    b.disabled = !claveDireccion || preciosSubiendo || catGuardando;
     b.title = claveDireccion ? "" : "Primero desbloquea con la Clave de Dirección (arriba).";
   });
+  // Guardar el catálogo solo con algo que guardar.
+  if (el("btnCatGuardar") && !catHayCambios()) el("btnCatGuardar").disabled = true;
 }
 
 el("btnMenuPrecios").addEventListener("click", () => {
   mostrarPantalla("pantallaPrecios");
+  cambiarPestanaPrecios(preciosPestana);
+  cargarCatalogoRecepcion();
   cargarPrecios();
 });
+
+// Dos pestañas: «📋 Catálogo» (catalogo.html?edad=...) e «🖼️ Imágenes».
+let preciosPestana = "Catalogo";
+function cambiarPestanaPrecios(nombre) {
+  preciosPestana = nombre;
+  document.querySelectorAll("[data-precios-pestana]").forEach((b) => b.classList.toggle("activo", b.dataset.preciosPestana === nombre));
+  el("preciosTabCatalogo").hidden = nombre !== "Catalogo";
+  el("preciosTabImagenes").hidden = nombre !== "Imagenes";
+}
+document.querySelectorAll("[data-precios-pestana]").forEach((b) => b.addEventListener("click", () => cambiarPestanaPrecios(b.dataset.preciosPestana)));
 el("btnVolverPrecios").addEventListener("click", () => {
   preciosCancelarElegido();
   mostrarPantalla("pantallaMenu");
@@ -10002,4 +10026,320 @@ el("visorPrecios").addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !el("visorPrecios").hidden) cerrarVisorPrecios();
+});
+
+
+// =====================================================================
+// CATÁLOGO (catalogo.html?edad=...) (2026-12-11)
+// =====================================================================
+// Lo que ven las familias en los enlaces de catalogo.html y el quiz. Vive en
+// el Worker (R2). Aquí se edita una copia (catBorrador) y se guarda entera con
+// la Clave de Dirección; el Worker revisa todo otra vez y no deja agregar ni
+// quitar secciones ni rangos (son los ?edad= de los enlaces ya enviados).
+const catGrupo = () => (catBorrador ? catBorrador.grupos.find((g) => g.id === catSeccion) : null);
+const URL_CATALOGO_PUBLICO = "https://academiamovedance.com/catalogo.html";
+
+async function cargarCatalogoRecepcion({ forzar = false } = {}) {
+  mensajeShow("mensajeCatalogo", "");
+  try {
+    const d = await llamarWorker({ accion: "recepcionCatalogo", clave: claveRecepcion });
+    // Volver a la pantalla no borra lo que se estaba editando (si nadie guardó otra cosa).
+    const conservar = !forzar && catHayCambios() && catDatos && catDatos.version === d.version;
+    catDatos = d;
+    if (!conservar) catBorrador = catCopia(d.datos);
+    if (!catBorrador.grupos.some((g) => g.id === catSeccion)) catSeccion = catBorrador.grupos[0].id;
+    pintarCatalogo();
+  } catch (e) {
+    el("catEditor").innerHTML = "";
+    mensajeShow("mensajeCatalogo", e.message, "error");
+  }
+}
+
+function pintarCatalogo() {
+  if (!catBorrador) return;
+  el("selectCatSeccion").innerHTML = catBorrador.grupos
+    .map((g) => `<option value="${preciosEsc(g.id)}"${g.id === catSeccion ? " selected" : ""}>${preciosEsc(`${g.emoji ? g.emoji + " " : ""}${g.chip}`)}</option>`)
+    .join("");
+  const enlace = `${URL_CATALOGO_PUBLICO}?edad=${encodeURIComponent(catSeccion)}`;
+  el("catEnlace").innerHTML = `Enlace: <a href="${preciosEsc(enlace)}" target="_blank" rel="noopener">${preciosEsc(enlace.replace("https://", ""))}</a>`;
+  pintarEditorSeccion();
+  pintarHistorialCatalogo();
+  pintarEstadoCatalogo();
+}
+
+function catCampo(etiqueta, campo, valor, { area = false, max = 120, pista = "", lugar = "" } = {}) {
+  const attrs = `data-cat-campo="${campo}" maxlength="${max}" placeholder="${preciosEsc(lugar)}"`;
+  return `
+    <label class="cat-campo">
+      <span class="etiqueta-campo">${etiqueta}</span>
+      ${area ? `<textarea class="input-texto cat-area" ${attrs} rows="3">${preciosEsc(valor)}</textarea>` : `<input type="text" class="input-texto" ${attrs} value="${preciosEsc(valor)}" />`}
+      ${pista ? `<span class="pista-campo">${pista}</span>` : ""}
+    </label>`;
+}
+
+function inscripcionComun(g) {
+  const valores = [...new Set(g.clases.map((c) => c.inscripcion || ""))];
+  return valores.length === 1 ? valores[0] : "";
+}
+
+function pintarEditorSeccion() {
+  const g = catGrupo();
+  if (!g) return (el("catEditor").innerHTML = "");
+  const clases = g.clases
+    .map(
+      (c, i) => `
+      <div class="cat-clase" data-clase="${i}">
+        <div class="cat-clase-cabeza">
+          <b>Clase ${i + 1}</b>
+          <span class="cat-clase-acciones">
+            <button class="btn-icono" type="button" data-cat-subir="${i}" aria-label="Subir"${i === 0 ? " disabled" : ""}>▲</button>
+            <button class="btn-icono" type="button" data-cat-bajar="${i}" aria-label="Bajar"${i === g.clases.length - 1 ? " disabled" : ""}>▼</button>
+            <button class="btn-icono" type="button" data-cat-quitar="${i}" aria-label="Quitar clase"${g.clases.length === 1 ? " disabled title=\"Cada rango necesita al menos una clase\"" : ""}>🗑</button>
+          </span>
+        </div>
+        ${catCampo("Nombre de la clase", "nombre", c.nombre, { lugar: "Ej. Jazz Mini" })}
+        ${catCampo("Días y horario (uno por línea)", "horarios", (c.horarios || []).join("\n"), { area: true, max: 1200, lugar: "Ej. Martes y jueves, 3:00 – 4:00 p.m." })}
+        <span class="etiqueta-campo">Precios</span>
+        <div class="cat-precios">
+          ${(c.precios || [])
+            .map(
+              (p, j) => `
+            <div class="cat-precio" data-precio="${j}">
+              <input type="text" class="input-texto" data-cat-precio="label" maxlength="60" placeholder="Ej. Mensualidad" value="${preciosEsc(p.label)}" />
+              <input type="text" class="input-texto cat-monto" data-cat-precio="valor" maxlength="60" placeholder="Q575" value="${preciosEsc(p.valor)}" inputmode="text" />
+              <button class="btn-icono" type="button" data-cat-quitar-precio="${j}" aria-label="Quitar precio"${c.precios.length === 1 ? " disabled" : ""}>✕</button>
+            </div>`
+            )
+            .join("")}
+        </div>
+        <button class="btn-enlace" type="button" data-cat-agregar-precio="${i}">＋ Agregar precio</button>
+        <div class="cat-dos">
+          ${catCampo("Inscripción", "inscripcion", c.inscripcion || "", { max: 60, lugar: "Ej. Q275 (vacío = no se muestra)" })}
+          ${catCampo("Estilo (para el quiz)", "estilo", c.estilo || "", { max: 60, lugar: "Ej. Jazz" })}
+        </div>
+      </div>`
+    )
+    .join("");
+  el("catEditor").innerHTML = `
+    <div class="cat-seccion">
+      <div class="cat-dos">
+        ${catCampo("Nombre en el botón", "g:chip", g.chip, { max: 60 })}
+        ${catCampo("Emoji", "g:emoji", g.emoji || "", { max: 16 })}
+      </div>
+      ${catCampo("Título", "g:titulo", g.titulo, { max: 120 })}
+      ${catCampo("Subtítulo", "g:subtitulo", g.subtitulo || "", { max: 120 })}
+      ${catCampo("Nota general", "g:notaGeneral", g.notaGeneral || "", { area: true, max: 600, lugar: "Ej. Si deseas combinar estilos, la mensualidad se trabaja por paquete." })}
+      <label class="cat-campo">
+        <span class="etiqueta-campo">Inscripción para todas las clases</span>
+        <div class="mapa-direccion-fila">
+          <input type="text" class="input-texto" id="inputCatInscripcionTodas" maxlength="60" placeholder="Ej. Q275" value="${preciosEsc(inscripcionComun(g))}" />
+          <button class="btn-secundario btn-chico" type="button" id="btnCatInscripcionTodas">Aplicar a todas</button>
+        </div>
+      </label>
+    </div>
+    <p class="subtitulo">Clases (${g.clases.length})</p>
+    ${clases}
+    <button class="btn-secundario btn-ancho" type="button" id="btnCatAgregarClase">＋ Agregar clase</button>`;
+}
+
+function pintarEstadoCatalogo() {
+  const cambios = catHayCambios();
+  el("catSinGuardar").hidden = !cambios;
+  el("btnCatDescartar").hidden = !cambios;
+  el("catBarraGuardar").classList.toggle("con-cambios", cambios);
+  el("btnCatGuardar").title = cambios ? "" : "No hay cambios para guardar.";
+  pintarCandadosPrecios();
+  if (!cambios) el("btnCatGuardar").disabled = true;
+}
+
+function pintarHistorialCatalogo() {
+  const h = (catDatos && catDatos.historial) || [];
+  el("btnCatRegresar").hidden = h.length < 2;
+  el("catConfirmarRegreso").innerHTML = catRegresando ? cajaRegresoCatalogo(catRegresando) : "";
+  el("historialCatalogo").innerHTML = h.length
+    ? h
+        .map(
+          (x, i) => `
+        <div class="precio-historial">
+          <div><b>${preciosEsc(preciosFecha(x.fecha))}</b> · ${preciosEsc(x.quien || "—")} · ${x.accion === "Regreso" ? "↩️ Regresó" : x.accion === "Inicial" ? "📄 Versión inicial" : "✏️ Cambio"}${i === 0 ? ' <span class="cat-actual">ahora</span>' : ""}</div>
+          ${x.resumen ? `<div class="pista-campo cat-resumen">${preciosEsc(x.resumen)}</div>` : ""}
+          ${i > 0 ? `<button class="btn-enlace" type="button" data-cat-volver="${preciosEsc(x.version)}" data-con-direccion>↩️ Volver a esta versión 🔒</button>` : ""}
+        </div>`
+        )
+        .join("")
+    : `<p class="lista-vacia">Todavía no hay cambios.</p>`;
+  pintarCandadosPrecios();
+}
+
+function cajaRegresoCatalogo(version) {
+  const x = (catDatos.historial || []).find((h) => h.version === version);
+  if (!x) return "";
+  return `
+    <div class="precio-confirmar">
+      <p class="pista-campo"><b>¿Volver a la versión del ${preciosEsc(preciosFecha(x.fecha))}</b> (${preciosEsc(x.quien || "—")})? Lo de ahora queda guardado en el historial.${catHayCambios() ? " <b>Los cambios sin guardar se pierden.</b>" : ""}</p>
+      <div class="precio-botones">
+        <button class="btn-grande btn-siguiente btn-chico" type="button" id="btnCatRegresarSi" data-con-direccion>↩️ Sí, volver</button>
+        <button class="btn-secundario btn-chico" type="button" id="btnCatRegresarNo">Cancelar</button>
+      </div>
+    </div>`;
+}
+
+el("selectCatSeccion").addEventListener("change", (e) => {
+  catSeccion = e.target.value;
+  pintarCatalogo();
+});
+
+// Escribir no vuelve a pintar (no se pierde el cursor): solo actualiza la copia.
+el("catEditor").addEventListener("input", (e) => {
+  const g = catGrupo();
+  const t = e.target;
+  if (!g) return;
+  if (t.dataset.catCampo) {
+    const campo = t.dataset.catCampo;
+    if (campo.startsWith("g:")) g[campo.slice(2)] = t.value;
+    else {
+      const c = g.clases[Number(t.closest("[data-clase]").dataset.clase)];
+      if (campo === "horarios") c.horarios = t.value.split("\n");
+      else if (campo === "estilo") {
+        if (t.value.trim()) c.estilo = t.value;
+        else delete c.estilo;
+      } else c[campo] = t.value;
+    }
+  } else if (t.dataset.catPrecio) {
+    const c = g.clases[Number(t.closest("[data-clase]").dataset.clase)];
+    c.precios[Number(t.closest("[data-precio]").dataset.precio)][t.dataset.catPrecio] = t.value;
+  } else return;
+  if (t.dataset.catCampo === "g:chip" || t.dataset.catCampo === "g:emoji") {
+    const op = el("selectCatSeccion").selectedOptions[0];
+    if (op) op.textContent = `${g.emoji ? g.emoji + " " : ""}${g.chip}`;
+  }
+  pintarEstadoCatalogo();
+});
+
+el("catEditor").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  const g = catGrupo();
+  if (!b || b.disabled || !g) return;
+  const d = b.dataset;
+  const mover = (i, j) => ([g.clases[i], g.clases[j]] = [g.clases[j], g.clases[i]]);
+  if (b.id === "btnCatAgregarClase") {
+    const base = g.clases[g.clases.length - 1] || {};
+    g.clases.push({ nombre: "", horarios: [""], precios: [{ label: (base.precios && base.precios[0] && base.precios[0].label) || "Mensualidad", valor: "" }], inscripcion: base.inscripcion || "" });
+  } else if (b.id === "btnCatInscripcionTodas") {
+    const v = el("inputCatInscripcionTodas").value;
+    g.clases.forEach((c) => (c.inscripcion = v));
+  } else if (d.catSubir) mover(Number(d.catSubir), Number(d.catSubir) - 1);
+  else if (d.catBajar) mover(Number(d.catBajar), Number(d.catBajar) + 1);
+  else if (d.catQuitar) g.clases.splice(Number(d.catQuitar), 1);
+  else if (d.catAgregarPrecio) g.clases[Number(d.catAgregarPrecio)].precios.push({ label: "", valor: "" });
+  else if (d.catQuitarPrecio) g.clases[Number(b.closest("[data-clase]").dataset.clase)].precios.splice(Number(d.catQuitarPrecio), 1);
+  else return;
+  pintarEditorSeccion();
+  pintarEstadoCatalogo();
+  if (b.id === "btnCatAgregarClase") {
+    const ultima = [...document.querySelectorAll("#catEditor .cat-clase")].pop();
+    ultima?.scrollIntoView({ behavior: "smooth", block: "center" });
+    ultima?.querySelector("input")?.focus();
+  }
+});
+
+// Abre el enlace de verdad; con cambios sin guardar, los manda por
+// localStorage (mismo dominio) y catalogo.html los muestra con un aviso.
+el("btnCatVerFamilia").addEventListener("click", () => {
+  if (!catBorrador) return;
+  let url = `catalogo.html?edad=${encodeURIComponent(catSeccion)}`;
+  if (catHayCambios()) {
+    try {
+      localStorage.setItem("catalogo_vista_previa", JSON.stringify(catBorrador));
+      url += "&vistaPrevia=1";
+    } catch (e) {
+      mensajeShow("mensajeCatalogo", "Este navegador no deja abrir la vista previa; se abre el catálogo guardado.", "error");
+    }
+  }
+  window.open(url, "_blank", "noopener");
+});
+
+el("btnCatDescartar").addEventListener("click", () => {
+  catBorrador = catCopia(catDatos.datos);
+  catRegresando = "";
+  mensajeShow("mensajeCatalogo", "Se descartaron los cambios.", "ok");
+  pintarCatalogo();
+});
+
+function catErrorComun(e) {
+  revisarErrorDireccion(e);
+  mensajeShow("mensajeCatalogo", e.message, "error");
+  el("mensajeCatalogo").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function catFaltaNombre() {
+  mensajeShow("mensajeCatalogo", "Falta tu nombre: escríbelo arriba, en «Tu nombre» (queda en el historial).", "error");
+  mensajeShow("mensajePrecios", "Escribe tu nombre (queda en el historial).", "error");
+  el("inputPreciosQuien").focus();
+}
+
+el("btnCatGuardar").addEventListener("click", async () => {
+  if (!catHayCambios() || catGuardando) return;
+  if (!claveDireccion) return mensajeShow("mensajeCatalogo", "Primero desbloquea con la Clave de Dirección (arriba).", "error");
+  const quien = preciosQuien();
+  if (!quien) return catFaltaNombre();
+  catGuardando = true;
+  pintarCandadosPrecios();
+  mensajeShow("mensajeCatalogo", "Guardando...");
+  try {
+    const d = await llamarWorker({ accion: "recepcionCatalogoGuardar", clave: claveRecepcion, claveDireccion, quien, version: catDatos.version, datos: catBorrador });
+    catDatos = d;
+    catBorrador = catCopia(d.datos);
+    catRegresando = "";
+    pintarCatalogo();
+    mensajeShow("mensajeCatalogo", "✅ Guardado. Ya se ve en el enlace del catálogo y en el quiz.", "ok");
+  } catch (e) {
+    catErrorComun(e);
+  } finally {
+    catGuardando = false;
+    pintarEstadoCatalogo();
+  }
+});
+
+el("btnCatRegresar").addEventListener("click", () => {
+  const h = (catDatos && catDatos.historial) || [];
+  if (h.length < 2) return;
+  catRegresando = h[1].version;
+  pintarHistorialCatalogo();
+  el("catConfirmarRegreso").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+el("pantallaPrecios").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.disabled) return;
+  if (b.dataset.catVolver) {
+    catRegresando = b.dataset.catVolver;
+    pintarHistorialCatalogo();
+    el("catConfirmarRegreso").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  if (b.id === "btnCatRegresarNo") {
+    catRegresando = "";
+    return pintarHistorialCatalogo();
+  }
+  if (b.id !== "btnCatRegresarSi" || catGuardando) return;
+  const quien = preciosQuien();
+  if (!quien) return catFaltaNombre();
+  catGuardando = true;
+  pintarCandadosPrecios();
+  mensajeShow("mensajeCatalogo", "Regresando...");
+  try {
+    const d = await llamarWorker({ accion: "recepcionCatalogoRegresar", clave: claveRecepcion, claveDireccion, quien, version: catDatos.version, aVersion: catRegresando });
+    catDatos = d;
+    catBorrador = catCopia(d.datos);
+    catRegresando = "";
+    pintarCatalogo();
+    mensajeShow("mensajeCatalogo", "✅ Listo: el catálogo regresó a esa versión.", "ok");
+    el("mensajeCatalogo").scrollIntoView({ behavior: "smooth", block: "center" });
+  } catch (err) {
+    catErrorComun(err);
+  } finally {
+    catGuardando = false;
+    pintarEstadoCatalogo();
+  }
 });

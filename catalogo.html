@@ -638,20 +638,77 @@ function mostrarCatalogoNoDisponible() {
   cont.appendChild(aviso);
 }
 
-async function cargarCatalogo() {
+// Desde el 2026-12-11 Recepción edita el catálogo («💲 Precios y horarios»):
+// vive en el Worker (GET /catalogo, sin caché, así un cambio se ve de
+// inmediato). Si el Worker no responde en 4 s o trae algo raro, se usa este
+// catalogo.json fijo de respaldo, como antes. Los enlaces ?edad=... no cambian.
+const URL_CATALOGO_WORKER = ["localhost", "127.0.0.1"].includes(location.hostname)
+  ? "http://localhost:8787/catalogo"
+  : "https://portalalumnas.movedancea.workers.dev/catalogo";
+const LLAVE_VISTA_PREVIA = "catalogo_vista_previa";
+
+async function catalogoDelWorker() {
+  const ctrl = new AbortController();
+  const reloj = setTimeout(() => ctrl.abort(), 4000);
   try {
-    const resp = await fetch("catalogo.json", { cache: "no-cache" });
+    const resp = await fetch(URL_CATALOGO_WORKER, { cache: "no-store", signal: ctrl.signal });
     if (!resp.ok) throw new Error("HTTP " + resp.status);
     const datos = await resp.json();
-    if (!catalogoValido(datos)) throw new Error("catalogo.json incompleto o mal escrito");
-    GRUPOS = datos.grupos;
-    RANGOS_EDAD = datos.rangosEdad;
-    renderGrid();
-  } catch (e) {
-    console.error("Catálogo no disponible:", e.message);
-    mostrarCatalogoNoDisponible();
-    return;
+    if (!datos.success || !catalogoValido(datos)) throw new Error("catálogo del Worker incompleto");
+    return datos;
+  } finally {
+    clearTimeout(reloj);
   }
+}
+
+async function catalogoFijo() {
+  const resp = await fetch("catalogo.json", { cache: "no-cache" });
+  if (!resp.ok) throw new Error("HTTP " + resp.status);
+  const datos = await resp.json();
+  if (!catalogoValido(datos)) throw new Error("catalogo.json incompleto o mal escrito");
+  return datos;
+}
+
+// «👁 Ver como la familia» de Recepción: los cambios SIN guardar llegan por
+// localStorage (misma página, mismo dominio) y solo se ven en ese navegador.
+function catalogoVistaPrevia() {
+  if (new URLSearchParams(window.location.search).get("vistaPrevia") !== "1") return null;
+  try {
+    const datos = JSON.parse(localStorage.getItem(LLAVE_VISTA_PREVIA) || "null");
+    return catalogoValido(datos) ? datos : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function mostrarAvisoVistaPrevia() {
+  const aviso = document.createElement("div");
+  aviso.textContent = "👁 Vista previa de Recepción: estos cambios todavía no están guardados.";
+  aviso.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#2b1630;color:#fff;font:600 14px/1.35 Poppins,sans-serif;padding:10px 14px;border-radius:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)";
+  document.body.appendChild(aviso);
+}
+
+async function cargarCatalogo() {
+  let datos = catalogoVistaPrevia();
+  if (datos) {
+    mostrarAvisoVistaPrevia();
+  } else {
+    try {
+      datos = await catalogoDelWorker();
+    } catch (e) {
+      console.error("Catálogo del Worker no disponible, se usa catalogo.json:", e.message);
+      try {
+        datos = await catalogoFijo();
+      } catch (e2) {
+        console.error("Catálogo no disponible:", e2.message);
+        mostrarCatalogoNoDisponible();
+        return;
+      }
+    }
+  }
+  GRUPOS = datos.grupos;
+  RANGOS_EDAD = datos.rangosEdad;
+  renderGrid();
 
   const params = new URLSearchParams(window.location.search);
   const idDirecto = (params.get("edad") || params.get("grupo") || "").trim();

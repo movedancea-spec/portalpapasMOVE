@@ -2022,3 +2022,35 @@ font-size:13.5px; font-weight:700;
 .visor-precios-cuerpo{ flex:1; overflow:auto; display:flex; align-items:flex-start; justify-content:center; padding:0 12px 16px; }
 .visor-precios-cuerpo img{ max-width:100%; height:auto; border-radius:8px; background:white; }
 body.sin-scroll{ overflow:hidden; }
+
+/* ---------- Catálogo (catalogo.html?edad=...) (2026-12-11) ---------- */
+.precios-pestanas{ margin:6px 0 10px; }
+.cat-seccion,.cat-clase{ background:white; border:1px solid #f3d3e3; border-radius:16px; padding:12px; margin-top:12px; box-shadow:0 4px 14px rgba(239,75,155,.08); min-width:0; }
+.cat-clase-cabeza{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
+.cat-clase-cabeza b{ color:#ef4b9b; font-size:16px; }
+.cat-clase-acciones{ display:flex; gap:6px; }
+.btn-icono{ border:1px solid #f3d3e3; background:#fff7fb; color:#c2185b; border-radius:10px; min-width:40px; height:40px; font-size:16px; cursor:pointer; }
+.btn-icono:disabled{ opacity:.35; cursor:not-allowed; }
+.cat-campo{ display:block; margin-top:8px; }
+.cat-campo .etiqueta-campo{ display:block; }
+.cat-campo .input-texto{ width:100%; box-sizing:border-box; margin-top:4px; }
+.cat-area{ resize:vertical; min-height:72px; font-family:inherit; }
+.cat-dos{ display:grid; grid-template-columns:1fr; gap:0 10px; }
+@media (min-width:520px){ .cat-dos{ grid-template-columns:1fr 1fr; } }
+.cat-precios{ display:flex; flex-direction:column; gap:6px; margin-top:4px; }
+.cat-precio{ display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 40px; gap:6px; align-items:center; }
+.cat-precio .input-texto{ margin:0; min-width:0; width:100%; box-sizing:border-box; }
+.cat-barra-guardar{ position:sticky; bottom:0; z-index:5; margin-top:14px; padding:10px; background:rgba(255,247,251,.97); border:1px solid #f3d3e3; border-radius:14px; box-shadow:0 -4px 14px rgba(239,75,155,.10); }
+.cat-barra-guardar.con-cambios{ border-color:#ef4b9b; }
+.cat-sin-guardar{ display:block; color:#c2185b; font-weight:700; font-size:14px; margin-bottom:4px; }
+.cat-resumen{ white-space:pre-line; }
+.cat-actual{ display:inline-block; background:#ef4b9b; color:white; border-radius:999px; padding:1px 8px; font-size:12px; font-weight:700; }
+#catConfirmarRegreso .precio-confirmar{ margin-bottom:10px; }
+#selectCatSeccion{ width:100%; box-sizing:border-box; }
+.cat-barra-guardar{ padding:8px; }
+.cat-barra-guardar .precio-botones{ margin-top:0; gap:6px; }
+.cat-barra-guardar .precio-botones button{ flex:1 1 45%; padding:10px 8px; font-size:15px; border-radius:14px; }
+.cat-barra-guardar #btnCatVerFamilia{ flex-basis:100%; }
+.cat-sin-guardar{ margin:0 0 6px; font-size:13px; }
+.cat-precio{ grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) 40px; }
+.cat-precio .input-texto{ padding:10px 10px; }
