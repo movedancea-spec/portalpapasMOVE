@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="recepcion.css?v=wa-adjunto-v2" />
+<link rel="stylesheet" href="recepcion.css?v=precios-v1" />
 </head>
 <body>
 
@@ -134,6 +134,10 @@
       <button class="btn-menu" id="btnMenuAmonestaciones" type="button">
         <span class="btn-menu-icono">⚠️</span>
         <span class="btn-menu-texto">Amonestaciones maestras</span>
+      </button>
+      <button class="btn-menu" id="btnMenuPrecios" type="button">
+        <span class="btn-menu-icono">💲</span>
+        <span class="btn-menu-texto">Precios y horarios</span>
       </button>
     </div>
 
@@ -610,6 +614,52 @@
 
     <div id="listaFeriados" class="lista-resultados" style="margin-top:16px;"></div>
   </section>
+
+  <!-- ============ PANTALLA: PRECIOS Y HORARIOS ============ -->
+  <!-- La imagen de cada rango de edad que sale en prueba.academiamovedance.com
+       y en la pantalla de horarios de recepción. Vive en el Worker (R2 +
+       tabla PRECIOS Y HORARIOS). Ver es libre; cambiar o regresar pide la
+       Clave de Dirección (la revisa el Worker). -->
+  <section id="pantallaPrecios" class="pantalla" hidden>
+    <div class="barra-superior">
+      <button class="btn-volver" id="btnVolverPrecios" type="button">← Menú</button>
+      <span class="barra-titulo">💲 Precios y horarios</span>
+    </div>
+
+    <p class="pista-campo">
+      La imagen de cada rango sale en <b>prueba.academiamovedance.com</b> (al elegir la edad) y en la <b>pantalla de horarios</b> de recepción. Al cambiarla, allá se ve en unos segundos.
+    </p>
+
+    <div class="mapa-direccion">
+      <p class="pista-campo">🔒 Ver es libre; cambiar o regresar una imagen pide la Clave de Dirección.</p>
+      <div class="mapa-direccion-fila" id="filaPreciosClave">
+        <input type="password" id="inputPreciosClaveDireccion" class="input-texto" placeholder="Clave de Dirección" autocomplete="off" />
+        <button class="btn-secundario btn-chico" id="btnPreciosDesbloquear" type="button">🔓 Desbloquear</button>
+      </div>
+      <p class="pista-campo" id="estadoPreciosDireccion" hidden>🔓 Desbloqueado en esta pestaña. <button class="btn-enlace" id="btnPreciosBloquear" type="button">Bloquear</button></p>
+      <div id="cajaPreciosQuien" hidden>
+        <p class="etiqueta-campo">Tu nombre (queda en el historial)</p>
+        <input type="text" id="inputPreciosQuien" class="input-texto" maxlength="60" placeholder="Ej. Ana" autocomplete="off" />
+      </div>
+    </div>
+    <p class="mensaje-form" id="mensajePrecios"></p>
+
+    <div id="listaPrecios" class="precios-grid"><p class="lista-vacia">Cargando...</p></div>
+    <input type="file" id="inputPreciosArchivo" accept="image/jpeg,image/png,image/heic,image/heif,.jpg,.jpeg,.png,.heic,.heif" hidden />
+
+    <div class="separador-lista"></div>
+    <p class="subtitulo">Historial de cambios</p>
+    <div id="historialPrecios"><p class="lista-vacia">Cargando...</p></div>
+  </section>
+
+  <!-- Ver grande (Precios y horarios) -->
+  <div id="visorPrecios" class="visor-precios" hidden role="dialog" aria-modal="true" aria-label="Imagen en grande">
+    <div class="visor-precios-barra">
+      <span id="visorPreciosTitulo"></span>
+      <button class="visor-precios-cerrar" id="btnCerrarVisorPrecios" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="visor-precios-cuerpo"><img id="visorPreciosImagen" alt="" /></div>
+  </div>
 
   <!-- ============ PANTALLA: RULETA DE PREMIOS (academiamovedance.com/ruleta/) ============ -->
   <!-- Canjear códigos, cupos de cada premio y reiniciar la ruleta. Los
@@ -1771,7 +1821,7 @@
 
 </div>
 
-<script src="recepcion.js?v=wa-adjunto-v1"></script>
+<script src="recepcion.js?v=precios-v1"></script>
 <script src="recepcion-video-show.js?v=video-show-v4"></script>
 <!-- Código QR de los links de las fichas, dibujado aquí mismo (sin
      mandar el link a un servicio de afuera). -->

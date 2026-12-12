@@ -66,6 +66,7 @@ const PANTALLAS = [
   "pantallaFichas",
   "pantallaRuleta",
   "pantallaAmonestaciones",
+  "pantallaPrecios",
 ];
 
 function mostrarPantalla(id) {
@@ -4068,6 +4069,7 @@ function pintarCandadosDireccion() {
   });
   if (el("filaClaveDireccion")) el("filaClaveDireccion").hidden = Boolean(claveDireccion);
   if (el("estadoDireccion")) el("estadoDireccion").hidden = !claveDireccion;
+  if (typeof pintarCandadosPrecios === "function") pintarCandadosPrecios();
 }
 // Clave equivocada o vencida: se olvida y vuelven los candados.
 function revisarErrorDireccion(e) {
@@ -9680,4 +9682,324 @@ el("btnRespaldoAmonPdf").addEventListener("click", async () => {
   } catch (e) {
     mensajeAmon("mensajeRespaldoAmonestaciones", e.message, "error");
   }
+});
+
+
+// =====================================================================
+// PRECIOS Y HORARIOS (2026-12-11)
+// =====================================================================
+// La imagen de precios y horarios de cada rango de edad, que sale en
+// prueba.academiamovedance.com y en la pantalla de horarios de recepción.
+// Ver es libre con la Clave de Recepción; cambiar o regresar pide la Clave de
+// Dirección (la misma que se recuerda en esta pestaña para el Mapa del Show).
+// Todo lo revisa el Worker: aquí los candados solo evitan confusiones.
+// JPG y PNG se suben tal cual (sin perder calidad); HEIC se convierte a JPG.
+const PRECIOS_MAX_BYTES = 10 * 1024 * 1024;
+let preciosDatos = null;
+let preciosElegido = null; // { llave, blob, urlLocal, tipo }
+let preciosRegresando = "";
+let preciosSubiendo = false;
+
+const preciosEsc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function preciosFecha(iso) {
+  const f = new Date(iso);
+  if (!iso || isNaN(f)) return "";
+  try {
+    return f.toLocaleString("es-GT", { timeZone: "America/Guatemala", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+  } catch (e) {
+    return "";
+  }
+}
+function preciosQuien() {
+  return (el("inputPreciosQuien").value || "").replace(/\s+/g, " ").trim();
+}
+try {
+  el("inputPreciosQuien").value = localStorage.getItem("preciosQuien") || "";
+} catch (e) {}
+el("inputPreciosQuien").addEventListener("input", () => {
+  try {
+    localStorage.setItem("preciosQuien", preciosQuien());
+  } catch (e) {}
+});
+
+function pintarCandadosPrecios() {
+  if (!el("pantallaPrecios")) return;
+  el("filaPreciosClave").hidden = Boolean(claveDireccion);
+  el("estadoPreciosDireccion").hidden = !claveDireccion;
+  el("cajaPreciosQuien").hidden = !claveDireccion;
+  document.querySelectorAll("#listaPrecios [data-con-direccion]").forEach((b) => {
+    b.disabled = !claveDireccion || preciosSubiendo;
+    b.title = claveDireccion ? "" : "Primero desbloquea con la Clave de Dirección (arriba).";
+  });
+}
+
+el("btnMenuPrecios").addEventListener("click", () => {
+  mostrarPantalla("pantallaPrecios");
+  cargarPrecios();
+});
+el("btnVolverPrecios").addEventListener("click", () => {
+  preciosCancelarElegido();
+  mostrarPantalla("pantallaMenu");
+});
+
+async function cargarPrecios() {
+  mensajeShow("mensajePrecios", "");
+  pintarCandadosPrecios();
+  try {
+    preciosDatos = await llamarWorker({ accion: "recepcionPreciosHorarios", clave: claveRecepcion });
+    pintarPrecios();
+  } catch (e) {
+    el("listaPrecios").innerHTML = "";
+    mensajeShow("mensajePrecios", e.message, "error");
+  }
+}
+
+function pintarPrecios() {
+  const d = preciosDatos;
+  if (!d) return;
+  el("listaPrecios").innerHTML = d.rangos.length
+    ? d.rangos
+        .map((r) => {
+          const elegido = preciosElegido && preciosElegido.llave === r.llave ? preciosElegido : null;
+          const regresando = preciosRegresando === r.llave;
+          const cambio = r.cambiadoPor ? `Cambiada por ${preciosEsc(r.cambiadoPor)}${r.cambiado ? ` · ${preciosEsc(preciosFecha(r.cambiado))}` : ""}` : "Imagen original";
+          let extra = "";
+          if (elegido) {
+            extra = `
+              <div class="precio-confirmar">
+                <p class="pista-campo"><b>Imagen nueva</b> (todavía no se guarda):</p>
+                <img class="precio-confirmar-img" src="${elegido.urlLocal}" alt="Imagen nueva" />
+                <div class="precio-botones">
+                  <button class="btn-grande btn-siguiente btn-chico" type="button" data-guardar="${preciosEsc(r.llave)}" data-con-direccion>✅ Usar esta imagen</button>
+                  <button class="btn-secundario btn-chico" type="button" data-cancelar>Cancelar</button>
+                </div>
+              </div>`;
+          } else if (regresando && r.urlAnterior) {
+            extra = `
+              <div class="precio-confirmar">
+                <p class="pista-campo"><b>¿Regresar a esta imagen?</b> La de ahora queda guardada como anterior.</p>
+                <img class="precio-confirmar-img" src="${preciosEsc(r.urlAnterior)}" alt="Imagen anterior" />
+                <div class="precio-botones">
+                  <button class="btn-grande btn-siguiente btn-chico" type="button" data-regresar-si="${preciosEsc(r.llave)}" data-con-direccion>↩️ Sí, regresar</button>
+                  <button class="btn-secundario btn-chico" type="button" data-cancelar>Cancelar</button>
+                </div>
+              </div>`;
+          }
+          return `
+            <div class="precio-tarjeta" data-llave="${preciosEsc(r.llave)}">
+              <div class="precio-cabeza">
+                <b>${preciosEsc(r.nombre)}</b>
+                <span class="precio-cambio">${cambio}</span>
+              </div>
+              <button class="precio-mini" type="button" data-ver="${preciosEsc(r.llave)}" aria-label="Ver grande ${preciosEsc(r.nombre)}">
+                ${r.url ? `<img src="${preciosEsc(r.url)}" alt="${preciosEsc(r.nombre)}" loading="lazy" />` : `<span class="lista-vacia">Sin imagen</span>`}
+              </button>
+              <div class="precio-botones">
+                <button class="btn-secundario btn-chico" type="button" data-ver="${preciosEsc(r.llave)}"${r.url ? "" : " disabled"}>🔍 Ver grande</button>
+                <button class="btn-secundario btn-chico" type="button" data-cambiar="${preciosEsc(r.llave)}" data-con-direccion>🖼️ Cambiar imagen 🔒</button>
+                ${r.urlAnterior ? `<button class="btn-secundario btn-chico" type="button" data-regresar="${preciosEsc(r.llave)}" data-con-direccion>↩️ Regresar a la anterior 🔒</button>` : ""}
+              </div>
+              ${extra}
+              <p class="mensaje-form" id="mensajePrecio-${preciosEsc(r.llave)}"></p>
+            </div>`;
+        })
+        .join("")
+    : `<p class="lista-vacia">No hay rangos.</p>`;
+  el("historialPrecios").innerHTML = d.historial.length
+    ? d.historial
+        .map(
+          (h) => `
+          <div class="precio-historial">
+            <div><b>${preciosEsc(h.rango)}</b> · ${h.accion === "Regreso" ? "↩️ Regresó a la anterior" : "🖼️ Imagen nueva"}</div>
+            <div class="pista-campo">${preciosEsc(h.quien || "—")} · ${preciosEsc(preciosFecha(h.fecha))}
+              ${h.urlAnterior ? ` · <a href="${preciosEsc(h.urlAnterior)}" target="_blank" rel="noopener">ver anterior</a>` : ""}
+              ${h.urlNuevo ? ` · <a href="${preciosEsc(h.urlNuevo)}" target="_blank" rel="noopener">ver nueva</a>` : ""}
+            </div>
+          </div>`
+        )
+        .join("")
+    : `<p class="lista-vacia">Todavía no hay cambios.</p>`;
+  pintarCandadosPrecios();
+}
+
+function preciosMensaje(llave, texto, tipo) {
+  if (el(`mensajePrecio-${llave}`)) mensajeShow(`mensajePrecio-${llave}`, texto, tipo);
+  else mensajeShow("mensajePrecios", texto, tipo);
+}
+function preciosCancelarElegido() {
+  if (preciosElegido) URL.revokeObjectURL(preciosElegido.urlLocal);
+  preciosElegido = null;
+  preciosRegresando = "";
+}
+// El aviso sale junto al botón que se tocó y arriba, donde está el campo.
+function preciosFaltaNombre(llave) {
+  preciosMensaje(llave, "Falta tu nombre: escríbelo arriba, en «Tu nombre» (queda en el historial).", "error");
+  mensajeShow("mensajePrecios", "Escribe tu nombre (queda en el historial).", "error");
+  el("inputPreciosQuien").focus();
+}
+function preciosNecesitaDireccion() {
+  if (claveDireccion) return false;
+  mensajeShow("mensajePrecios", "Primero desbloquea con la Clave de Dirección (arriba).", "error");
+  el("inputPreciosClaveDireccion").focus();
+  return true;
+}
+
+el("btnPreciosDesbloquear").addEventListener("click", async (e) => {
+  const boton = e.currentTarget;
+  const valor = el("inputPreciosClaveDireccion").value.trim();
+  if (!valor) return mensajeShow("mensajePrecios", "Escribe la Clave de Dirección.", "error");
+  boton.disabled = true;
+  try {
+    await llamarWorker({ accion: "recepcionPreciosVerificarDireccion", clave: claveRecepcion, claveDireccion: valor });
+    el("inputPreciosClaveDireccion").value = "";
+    guardarClaveDireccion(valor);
+    mensajeShow("mensajePrecios", "🔓 Desbloqueado en esta pestaña.", "ok");
+    if (!preciosQuien()) el("inputPreciosQuien").focus();
+  } catch (err) {
+    mensajeShow("mensajePrecios", err.message, "error");
+  } finally {
+    boton.disabled = false;
+  }
+});
+el("inputPreciosClaveDireccion").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") el("btnPreciosDesbloquear").click();
+});
+el("btnPreciosBloquear").addEventListener("click", () => {
+  preciosCancelarElegido();
+  guardarClaveDireccion("");
+  pintarPrecios();
+});
+
+el("listaPrecios").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.disabled) return;
+  const rango = (llave) => preciosDatos.rangos.find((r) => r.llave === llave);
+  if (b.dataset.ver) return abrirVisorPrecios(rango(b.dataset.ver));
+  if (b.dataset.cancelar !== undefined) {
+    preciosCancelarElegido();
+    return pintarPrecios();
+  }
+  if (b.dataset.cambiar) {
+    if (preciosNecesitaDireccion()) return;
+    preciosCancelarElegido();
+    pintarPrecios();
+    el("inputPreciosArchivo").dataset.llave = b.dataset.cambiar;
+    el("inputPreciosArchivo").value = "";
+    return el("inputPreciosArchivo").click();
+  }
+  if (b.dataset.regresar) {
+    if (preciosNecesitaDireccion()) return;
+    preciosCancelarElegido();
+    preciosRegresando = b.dataset.regresar;
+    return pintarPrecios();
+  }
+  if (b.dataset.guardar) return await preciosGuardar(rango(b.dataset.guardar));
+  if (b.dataset.regresarSi) return await preciosRegresar(rango(b.dataset.regresarSi));
+});
+
+el("inputPreciosArchivo").addEventListener("change", async (e) => {
+  const archivo = e.target.files && e.target.files[0];
+  const llave = e.target.dataset.llave;
+  if (!archivo || !llave) return;
+  const heic = /image\/hei[cf]/i.test(archivo.type) || /\.(heic|heif)$/i.test(archivo.name);
+  const jpgPng = /^image\/(jpeg|png)$/i.test(archivo.type) || /\.(jpe?g|png)$/i.test(archivo.name);
+  if (!heic && !jpgPng) return preciosMensaje(llave, `«${archivo.name}» no se puede usar: solo imágenes JPG, PNG o HEIC.`, "error");
+  if (!heic && archivo.size > PRECIOS_MAX_BYTES) return preciosMensaje(llave, `La imagen pesa ${vcWaMb(archivo.size)} MB; el máximo es 10 MB.`, "error");
+  let blob = archivo;
+  if (heic) {
+    preciosMensaje(llave, "Convirtiendo la foto HEIC a JPG...");
+    try {
+      blob = await vcWaHeicAJpg(archivo);
+    } catch (err) {
+      return preciosMensaje(llave, "No se pudo convertir la foto HEIC a JPG en este navegador. Ábrela en el iPhone o en Safari, o súbela como JPG.", "error");
+    }
+    if (blob.size > PRECIOS_MAX_BYTES) return preciosMensaje(llave, "La foto convertida pesa más de 10 MB.", "error");
+  }
+  preciosCancelarElegido();
+  preciosElegido = { llave, blob, urlLocal: URL.createObjectURL(blob) };
+  pintarPrecios();
+  preciosMensaje(llave, "Revisa la imagen y toca «✅ Usar esta imagen».");
+  document.querySelector(`.precio-tarjeta[data-llave="${CSS.escape(llave)}"] .precio-confirmar`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+function preciosErrorComun(e, llave) {
+  revisarErrorDireccion(e);
+  if (e && e.datos && e.datos.conflicto) cargarPrecios();
+  preciosMensaje(llave, e.message, "error");
+}
+
+async function preciosGuardar(r) {
+  if (!r || !preciosElegido || preciosElegido.llave !== r.llave) return;
+  const quien = preciosQuien();
+  if (!quien) return preciosFaltaNombre(r.llave);
+  preciosSubiendo = true;
+  pintarCandadosPrecios();
+  preciosMensaje(r.llave, "Subiendo la imagen...");
+  try {
+    const resp = await fetch(`${WORKER_URL}/subirPrecioHorario?llave=${encodeURIComponent(r.llave)}&antes=${encodeURIComponent(r.archivo || "")}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": preciosElegido.blob.type || "application/octet-stream",
+        "X-Clave-Recepcion": claveRecepcion,
+        "X-Clave-Direccion": claveDireccion,
+        "X-Quien": encodeURIComponent(quien),
+      },
+      body: preciosElegido.blob,
+    });
+    const datos = await resp.json().catch(() => ({}));
+    if (!resp.ok || !datos.success) throw Object.assign(new Error(datos.error || "No se pudo subir. Intenta otra vez."), { datos });
+    preciosCancelarElegido();
+    preciosDatos = datos;
+    pintarPrecios();
+    preciosMensaje(r.llave, "✅ Imagen cambiada. Ya se ve en la página de clase de prueba y en la pantalla de horarios.", "ok");
+  } catch (e) {
+    preciosErrorComun(e, r.llave);
+  } finally {
+    preciosSubiendo = false;
+    pintarCandadosPrecios();
+  }
+}
+
+async function preciosRegresar(r) {
+  if (!r) return;
+  const quien = preciosQuien();
+  if (!quien) return preciosFaltaNombre(r.llave);
+  preciosSubiendo = true;
+  pintarCandadosPrecios();
+  preciosMensaje(r.llave, "Regresando...");
+  try {
+    preciosDatos = await llamarWorker({ accion: "recepcionPrecioHorarioRegresar", clave: claveRecepcion, claveDireccion, llave: r.llave, quien, antes: r.archivo || "" });
+    preciosRegresando = "";
+    pintarPrecios();
+    preciosMensaje(r.llave, "✅ Regresó a la imagen anterior.", "ok");
+  } catch (e) {
+    preciosErrorComun(e, r.llave);
+  } finally {
+    preciosSubiendo = false;
+    pintarCandadosPrecios();
+  }
+}
+
+function abrirVisorPrecios(r) {
+  if (!r || !r.url) return;
+  el("visorPreciosTitulo").textContent = r.nombre;
+  el("visorPreciosImagen").src = r.url;
+  el("visorPreciosImagen").alt = r.nombre;
+  // Directo en <body>: dentro del recuadro de la página, «fixed» queda
+  // atrapado por su transform y la imagen no se ve completa.
+  if (el("visorPrecios").parentElement !== document.body) document.body.appendChild(el("visorPrecios"));
+  el("visorPrecios").hidden = false;
+  document.body.classList.add("sin-scroll");
+}
+function cerrarVisorPrecios() {
+  el("visorPrecios").hidden = true;
+  el("visorPreciosImagen").removeAttribute("src");
+  document.body.classList.remove("sin-scroll");
+}
+el("btnCerrarVisorPrecios").addEventListener("click", cerrarVisorPrecios);
+el("visorPrecios").addEventListener("click", (e) => {
+  if (e.target === el("visorPrecios") || e.target.classList.contains("visor-precios-cuerpo")) cerrarVisorPrecios();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !el("visorPrecios").hidden) cerrarVisorPrecios();
 });
