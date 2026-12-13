@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="recepcion.css?v=catalogo-v1" />
+<link rel="stylesheet" href="recepcion.css?v=catalogo-v2" />
 </head>
 <body>
 
@@ -648,13 +648,18 @@
     <!-- Catálogo: lo que muestran los enlaces catalogo.html?edad=... (y el quiz). -->
     <div id="preciosTabCatalogo">
       <p class="pista-campo">
-        Es lo que ven las familias en los enlaces <b>academiamovedance.com/catalogo.html?edad=…</b> (y el quiz de pasillos). Los enlaces no cambian; al guardar, el cambio se ve de inmediato.
+        Es lo que ven las familias en los enlaces <b>academiamovedance.com/catalogo.html?edad=…</b> (y el quiz y la ruleta). Al guardar, el cambio se ve de inmediato. Si cambias la edad de un rango, su enlace cambia y el viejo sigue funcionando.
       </p>
       <p class="etiqueta-campo">Rango o sección</p>
-      <select id="selectCatSeccion" class="input-texto"></select>
-      <p class="pista-campo" id="catEnlace"></p>
+      <div class="cat-fila-seccion">
+        <select id="selectCatSeccion" class="input-texto"></select>
+        <button class="btn-secundario btn-chico" id="btnCatNuevo" type="button">＋ Nuevo rango / sección</button>
+      </div>
+      <div class="cat-nuevo" id="catNuevo" hidden></div>
+      <div class="cat-enlace" id="catEnlace"></div>
       <p class="mensaje-form" id="mensajeCatalogo"></p>
       <div id="catEditor"><p class="lista-vacia">Cargando...</p></div>
+      <div class="cat-avisos" id="catAvisos" hidden></div>
 
       <div class="cat-barra-guardar" id="catBarraGuardar">
         <span class="cat-sin-guardar" id="catSinGuardar" hidden>● Cambios sin guardar</span>
@@ -670,6 +675,12 @@
       <button class="btn-secundario btn-chico" id="btnCatRegresar" type="button" data-con-direccion hidden>↩️ Regresar a la versión anterior 🔒</button>
       <div id="catConfirmarRegreso"></div>
       <div id="historialCatalogo"><p class="lista-vacia">Cargando...</p></div>
+
+      <details class="cat-quitadas-caja">
+        <summary class="subtitulo">🗄️ Secciones quitadas <span id="catQuitadasCuantas"></span></summary>
+        <p class="pista-campo">Sus enlaces muestran «Esta información se actualizó» con el catálogo completo. «♻️ Recuperar» la vuelve a poner (se aplica al guardar).</p>
+        <div id="catQuitadas"><p class="lista-vacia">Cargando...</p></div>
+      </details>
     </div>
 
     <!-- Imágenes de precios por edad (prueba.academiamovedance.com y pantalla de horarios). -->
@@ -1855,7 +1866,7 @@
 
 </div>
 
-<script src="recepcion.js?v=catalogo-v1"></script>
+<script src="recepcion.js?v=catalogo-v2"></script>
 <script src="recepcion-video-show.js?v=video-show-v4"></script>
 <!-- Código QR de los links de las fichas, dibujado aquí mismo (sin
      mandar el link a un servicio de afuera). -->

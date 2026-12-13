@@ -641,7 +641,9 @@ function mostrarCatalogoNoDisponible() {
 // Desde el 2026-12-11 Recepción edita el catálogo («💲 Precios y horarios»):
 // vive en el Worker (GET /catalogo, sin caché, así un cambio se ve de
 // inmediato). Si el Worker no responde en 4 s o trae algo raro, se usa este
-// catalogo.json fijo de respaldo, como antes. Los enlaces ?edad=... no cambian.
+// catalogo.json fijo de respaldo, como antes. Desde el 2026-12-12 Recepción
+// puede cambiar la edad de un rango: el enlace viejo viene en `alias` y se
+// redirige al nuevo.
 const URL_CATALOGO_WORKER = ["localhost", "127.0.0.1"].includes(location.hostname)
   ? "http://localhost:8787/catalogo"
   : "https://portalalumnas.movedancea.workers.dev/catalogo";
@@ -711,10 +713,56 @@ async function cargarCatalogo() {
   renderGrid();
 
   const params = new URLSearchParams(window.location.search);
-  const idDirecto = (params.get("edad") || params.get("grupo") || "").trim();
-  if (idDirecto && GRUPOS.find((g) => g.id === idDirecto)) {
-    iniciarHistoria(idDirecto, true);
+  const parametro = params.get("edad") ? "edad" : "grupo";
+  let idDirecto = (params.get(parametro) || "").trim();
+  if (!idDirecto) return;
+  // Enlace viejo (Recepción le cambió la edad al rango: 2-4 → 3-5): se
+  // cambia la dirección por la nueva y se abre esa sección.
+  if (!GRUPOS.find((g) => g.id === idDirecto)) {
+    const destino = resolverEnlaceViejo(datos.alias, idDirecto);
+    if (GRUPOS.find((g) => g.id === destino)) {
+      params.set(parametro, destino);
+      window.history.replaceState({}, "", `${window.location.pathname}?${params}${window.location.hash}`);
+      idDirecto = destino;
+    }
   }
+  if (GRUPOS.find((g) => g.id === idDirecto)) iniciarHistoria(idDirecto, true);
+  else mostrarSeccionActualizada();
+}
+
+// Sigue la cadena de enlaces viejos (2-4 → 3-5 → 3-6), igual que el Worker.
+function resolverEnlaceViejo(alias, id) {
+  let actual = id;
+  const vistos = new Set([actual]);
+  for (let i = 0; i < 50 && alias && Object.prototype.hasOwnProperty.call(alias, actual); i++) {
+    actual = alias[actual];
+    if (vistos.has(actual)) break;
+    vistos.add(actual);
+  }
+  return actual;
+}
+
+// Un enlace de una sección que Recepción quitó (o mal copiado): un aviso
+// amable con el catálogo completo abajo, nunca una página rota.
+function mostrarSeccionActualizada() {
+  const aviso = document.createElement("div");
+  aviso.className = "catalogo-no-disponible";
+  aviso.id = "avisoSeccionActualizada";
+  aviso.innerHTML =
+    '<p class="aviso-titulo">Esta información se actualizó 💗</p>' +
+    '<p class="aviso-texto">Las clases de este enlace cambiaron. Aquí tienes todo nuestro catálogo con los horarios y precios de hoy.</p>';
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn-reservar";
+  btn.textContent = "Ver el catálogo completo";
+  btn.addEventListener("click", () => {
+    sonarToque();
+    aviso.remove();
+    window.history.replaceState({}, "", window.location.pathname);
+    el("gridCat").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  aviso.appendChild(btn);
+  el("gridCat").prepend(aviso);
 }
 
 cargarCatalogo();

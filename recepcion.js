@@ -9702,13 +9702,13 @@ let preciosSubiendo = false;
 // Estado del editor del catálogo (ver CATÁLOGO más abajo): aquí arriba
 // porque los candados de esta pantalla lo usan.
 let catDatos = null; // respuesta del Worker: { version, datos, historial, ... }
-let catBorrador = null; // { rangosEdad, grupos } que se está editando
+let catBorrador = null; // { secciones, quitar } que se está editando (ver catModelo)
 let catSeccion = "";
 let catRegresando = ""; // versión a la que se quiere volver (confirmación)
 let catGuardando = false;
 
 const catCopia = (o) => JSON.parse(JSON.stringify(o));
-const catHayCambios = () => Boolean(catDatos && catBorrador && JSON.stringify(catBorrador) !== JSON.stringify(catDatos.datos));
+const catHayCambios = () => Boolean(catDatos && catBorrador && JSON.stringify(catBorrador) !== JSON.stringify(catModelo(catDatos.datos)));
 
 const preciosEsc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function preciosFecha(iso) {
@@ -10030,14 +10030,144 @@ document.addEventListener("keydown", (e) => {
 
 
 // =====================================================================
-// CATÁLOGO (catalogo.html?edad=...) (2026-12-11)
+// CATÁLOGO (catalogo.html?edad=...) (2026-12-11; rangos nuevos 2026-12-12)
 // =====================================================================
-// Lo que ven las familias en los enlaces de catalogo.html y el quiz. Vive en
-// el Worker (R2). Aquí se edita una copia (catBorrador) y se guarda entera con
-// la Clave de Dirección; el Worker revisa todo otra vez y no deja agregar ni
-// quitar secciones ni rangos (son los ?edad= de los enlaces ya enviados).
-const catGrupo = () => (catBorrador ? catBorrador.grupos.find((g) => g.id === catSeccion) : null);
+// Lo que ven las familias en los enlaces de catalogo.html, el quiz y la
+// ruleta. Vive en el Worker (R2). Aquí se edita una copia (catBorrador) y se
+// guarda entera con la Clave de Dirección; el Worker revisa todo otra vez.
+// - El ?edad= sale solo: de la edad («3-5», «5») o del nombre («hip-hop-teens»).
+// - Cambiar la edad cambia el enlace; el viejo sigue funcionando (catalogo.html
+//   redirige con `alias`).
+// - Quitar manda la sección a «Secciones quitadas» (se recupera desde ahí o
+//   regresando a una versión del historial).
+// Las reglas de enlaces son las mismas que src/catalogoEditable.js del Worker:
+// aquí solo sirven para mostrar el enlace y avisar antes de guardar.
 const URL_CATALOGO_PUBLICO = "https://academiamovedance.com/catalogo.html";
+const CAT_EDAD_MIN = 1;
+const CAT_EDAD_MAX = 35;
+const CAT_ULTIMA_EDAD_NINAS = 19;
+const catIdDeEdad = (min, max) => (min === max ? String(min) : `${min}-${max}`);
+const catTextoEdades = (min, max) => (min === max ? `${min} ${min === 1 ? "año" : "años"}` : `${min} a ${max} años`);
+const catIdDeNombre = (t) =>
+  String(t ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+const catEnlace = (id) => `${URL_CATALOGO_PUBLICO}?edad=${encodeURIComponent(id)}`;
+function catResolverAlias(alias, id) {
+  let actual = id;
+  const vistos = new Set([actual]);
+  for (let i = 0; i < 50 && alias && Object.prototype.hasOwnProperty.call(alias, actual); i++) {
+    actual = alias[actual];
+    if (vistos.has(actual)) break;
+    vistos.add(actual);
+  }
+  return actual;
+}
+
+let catNuevas = 0; // para las llaves de las secciones nuevas sin guardar
+let catQuitando = ""; // llave de la sección que se está por quitar (confirmación)
+let catCreando = false; // formulario «＋ Nuevo rango / sección» abierto
+
+// Copia para editar: cada sección lleva su llave (_k), su enlace de hoy
+// (_id, vacío si es nueva) y su edad (_edad; la de hoy en _edad0).
+function catModelo(datos) {
+  const rangos = new Map((datos.rangosEdad || []).map((r) => [r.id, r]));
+  return {
+    secciones: datos.grupos.map((g) => {
+      const r = rangos.get(g.id);
+      const edad = r ? { min: r.min, max: r.max } : null;
+      return { ...catCopia(g), _k: g.id, _id: g.id, _edad: edad, _edad0: edad ? { ...edad } : null };
+    }),
+    quitar: [],
+  };
+}
+const catGrupo = () => (catBorrador ? catBorrador.secciones.find((s) => s._k === catSeccion) : null);
+const catEdadCambio = (s) => Boolean(s._edad && s._edad0 && (s._edad.min !== s._edad0.min || s._edad.max !== s._edad0.max));
+
+// El enlace que tendrá la sección al guardar.
+function catIdDe(s) {
+  if (s._edad && (!s._id || catEdadCambio(s))) {
+    return Number.isInteger(s._edad.min) && Number.isInteger(s._edad.max) ? catIdDeEdad(s._edad.min, s._edad.max) : "";
+  }
+  return s._id || catIdDeNombre(s._enlace);
+}
+const catNombre = (s) => `«${s.chip || "sin nombre"}»`;
+
+// Lo mismo que revisa el Worker, para avisar antes de tocar «Guardar».
+function catProblemas() {
+  if (!catBorrador) return [];
+  const p = [];
+  const alias = (catDatos && catDatos.datos.alias) || {};
+  const secs = catBorrador.secciones;
+  for (const s of secs) {
+    if (s._edad && (!s._id || catEdadCambio(s))) {
+      const { min, max } = s._edad;
+      if (!Number.isInteger(min) || !Number.isInteger(max)) p.push(`${catNombre(s)}: escribe la edad mínima y máxima.`);
+      else if (min < CAT_EDAD_MIN || max > CAT_EDAD_MAX) p.push(`${catNombre(s)}: las edades van de ${CAT_EDAD_MIN} a ${CAT_EDAD_MAX} años (36 o más ya sale como «36 años o más» en el quiz y la ruleta).`);
+      else if (min > max) p.push(`${catNombre(s)}: la edad mínima es mayor que la máxima.`);
+      else if (min <= CAT_ULTIMA_EDAD_NINAS && max > CAT_ULTIMA_EDAD_NINAS) p.push(`${catNombre(s)} junta niñas (hasta ${CAT_ULTIMA_EDAD_NINAS}) y adultos (${CAT_ULTIMA_EDAD_NINAS + 1} o más): el quiz y la ruleta las separan. Haz dos rangos.`);
+    }
+    if (!s._edad && !s._id && !/[a-z]/.test(catIdDeNombre(s._enlace))) p.push(`${catNombre(s)}: escribe el nombre para el enlace (con letras).`);
+  }
+  const vistos = new Map();
+  for (const s of secs) {
+    const id = catIdDe(s);
+    if (!id) continue;
+    if (vistos.has(id)) p.push(`El enlace ?edad=${id} ya existe: es el de ${catNombre(vistos.get(id))}. Cambia ${s._edad ? "la edad" : "el nombre del enlace"} de ${catNombre(s)}.`);
+    else vistos.set(id, s);
+  }
+  const conEdad = secs.filter((s) => s._edad && Number.isInteger(s._edad.min) && Number.isInteger(s._edad.max) && s._edad.min <= s._edad.max).sort((a, b) => a._edad.min - b._edad.min);
+  for (let i = 1; i < conEdad.length; i++) {
+    const a = conEdad[i - 1];
+    const b = conEdad[i];
+    if (b._edad.min <= a._edad.max) p.push(`Las edades de ${catNombre(a)} (${catTextoEdades(a._edad.min, a._edad.max)}) y ${catNombre(b)} (${catTextoEdades(b._edad.min, b._edad.max)}) se enciman.`);
+  }
+  for (const s of secs) {
+    const id = catIdDe(s);
+    if (!id || id === s._id || !Object.prototype.hasOwnProperty.call(alias, id)) continue;
+    const dueno = secs.find((x) => x._id && x._id === catResolverAlias(alias, id) && x !== s);
+    if (dueno) p.push(`El enlace ?edad=${id} ya se usó antes y hoy lleva a ${catNombre(dueno)}. Usa otra edad u otro nombre.`);
+  }
+  if (!secs.length) p.push("El catálogo tiene que tener al menos una sección.");
+  return [...new Set(p)];
+}
+
+// Lo que se manda a «Guardar».
+function catParaGuardar() {
+  return {
+    grupos: catBorrador.secciones.map((s) => {
+      const g = { id: s._id, chip: s.chip, emoji: s.emoji || "", titulo: s.titulo, subtitulo: s.subtitulo || "", notaGeneral: s.notaGeneral || "", clases: s.clases };
+      if (!s._id) Object.assign(g, { nuevo: true, enlace: s._enlace || "", recuperada: s._recuperada || "" });
+      if (s._edad) g.edad = s._edad;
+      return g;
+    }),
+    quitar: catBorrador.quitar,
+  };
+}
+
+// Lo que ve catalogo.html en «👁 Ver como la familia» (sin guardar).
+function catParaVistaPrevia() {
+  const alias = { ...((catDatos && catDatos.datos.alias) || {}) };
+  const secs = catBorrador.secciones.map((s) => ({ s, id: catIdDe(s) || s._k }));
+  for (const { s, id } of secs) if (s._id && id !== s._id) alias[s._id] = id;
+  const porEdad = secs.filter((x) => x.s._edad).sort((a, b) => a.s._edad.min - b.s._edad.min);
+  const otras = secs.filter((x) => !x.s._edad);
+  const limpiar = ({ s, id }) => {
+    const g = { id };
+    for (const [k, v] of Object.entries(s)) if (!k.startsWith("_") && k !== "id") g[k] = v;
+    return g;
+  };
+  return {
+    rangosEdad: porEdad.map(({ s, id }) => ({ id, min: s._edad.min, max: s._edad.max })),
+    grupos: [...porEdad, ...otras].map(limpiar),
+    alias,
+  };
+}
 
 async function cargarCatalogoRecepcion({ forzar = false } = {}) {
   mensajeShow("mensajeCatalogo", "");
@@ -10046,8 +10176,8 @@ async function cargarCatalogoRecepcion({ forzar = false } = {}) {
     // Volver a la pantalla no borra lo que se estaba editando (si nadie guardó otra cosa).
     const conservar = !forzar && catHayCambios() && catDatos && catDatos.version === d.version;
     catDatos = d;
-    if (!conservar) catBorrador = catCopia(d.datos);
-    if (!catBorrador.grupos.some((g) => g.id === catSeccion)) catSeccion = catBorrador.grupos[0].id;
+    if (!conservar) catBorrador = catModelo(d.datos);
+    if (!catBorrador.secciones.some((s) => s._k === catSeccion)) catSeccion = (catBorrador.secciones[0] || {})._k || "";
     pintarCatalogo();
   } catch (e) {
     el("catEditor").innerHTML = "";
@@ -10055,17 +10185,200 @@ async function cargarCatalogoRecepcion({ forzar = false } = {}) {
   }
 }
 
+function catEtiquetaOpcion(s) {
+  const id = catIdDe(s);
+  return `${s.emoji ? s.emoji + " " : ""}${s.chip || "(sin nombre)"}${id ? ` · ?edad=${id}` : ""}${s._id ? "" : " (nueva)"}`;
+}
+
 function pintarCatalogo() {
   if (!catBorrador) return;
-  el("selectCatSeccion").innerHTML = catBorrador.grupos
-    .map((g) => `<option value="${preciosEsc(g.id)}"${g.id === catSeccion ? " selected" : ""}>${preciosEsc(`${g.emoji ? g.emoji + " " : ""}${g.chip}`)}</option>`)
+  el("selectCatSeccion").innerHTML = catBorrador.secciones
+    .map((s) => `<option value="${preciosEsc(s._k)}"${s._k === catSeccion ? " selected" : ""}>${preciosEsc(catEtiquetaOpcion(s))}</option>`)
     .join("");
-  const enlace = `${URL_CATALOGO_PUBLICO}?edad=${encodeURIComponent(catSeccion)}`;
-  el("catEnlace").innerHTML = `Enlace: <a href="${preciosEsc(enlace)}" target="_blank" rel="noopener">${preciosEsc(enlace.replace("https://", ""))}</a>`;
+  pintarNuevoCatalogo();
+  pintarEnlaceCatalogo();
   pintarEditorSeccion();
+  pintarAvisosCatalogo();
   pintarHistorialCatalogo();
+  pintarQuitadasCatalogo();
   pintarEstadoCatalogo();
 }
+
+// El enlace de la sección elegida, con «📋 Copiar enlace».
+function pintarEnlaceCatalogo() {
+  const s = catGrupo();
+  const caja = el("catEnlace");
+  if (!s) return (caja.innerHTML = "");
+  const id = catIdDe(s);
+  const op = el("selectCatSeccion").selectedOptions[0];
+  if (op) op.textContent = catEtiquetaOpcion(s);
+  if (!id) {
+    caja.innerHTML = `<span class="pista-campo">El enlace se arma al escribir ${s._edad ? "la edad" : "el nombre para el enlace"}.</span>`;
+    return;
+  }
+  const url = catEnlace(id);
+  const cambia = s._id && id !== s._id;
+  const guardado = s._id && !cambia;
+  caja.innerHTML = `
+    <span class="cat-enlace-texto">${guardado ? "Enlace" : "Enlace al guardar"}: <a href="${preciosEsc(url)}" target="_blank" rel="noopener">${preciosEsc(url.replace("https://", ""))}</a></span>
+    <button class="btn-secundario btn-chico" type="button" id="btnCatCopiar"${guardado ? "" : ' disabled title="Primero toca «Guardar»: este enlace todavía no existe."'}>📋 Copiar enlace</button>
+    ${cambia ? `<span class="pista-campo">El enlace de ahora (?edad=${preciosEsc(s._id)}) seguirá funcionando: llevará a este.</span>` : ""}
+    ${!s._id ? `<span class="pista-campo">Sección nueva: el enlace existe al guardar.</span>` : ""}`;
+}
+
+async function catCopiarTexto(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch (e) {
+    // Navegadores sin permiso de portapapeles: el método de siempre.
+    const area = document.createElement("textarea");
+    area.value = texto;
+    area.setAttribute("readonly", "");
+    area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (e2) {
+      ok = false;
+    }
+    area.remove();
+    return ok;
+  }
+}
+
+el("catEnlace").addEventListener("click", async (e) => {
+  const b = e.target.closest("#btnCatCopiar");
+  const s = catGrupo();
+  if (!b || b.disabled || !s) return;
+  const ok = await catCopiarTexto(catEnlace(catIdDe(s)));
+  b.textContent = ok ? "✅ Copiado" : "No se pudo copiar";
+  setTimeout(() => (b.textContent = "📋 Copiar enlace"), 2000);
+});
+
+function pintarAvisosCatalogo() {
+  const p = catProblemas();
+  el("catAvisos").hidden = !p.length;
+  el("catAvisos").innerHTML = p.length ? `<b>⚠️ Así no se puede guardar:</b><ul>${p.map((x) => `<li>${preciosEsc(x)}</li>`).join("")}</ul>` : "";
+}
+
+// «＋ Nuevo rango / sección»
+function pintarNuevoCatalogo() {
+  el("btnCatNuevo").hidden = catCreando;
+  const caja = el("catNuevo");
+  caja.hidden = !catCreando;
+  if (!catCreando || caja.dataset.abierto === "1") return;
+  caja.dataset.abierto = "1";
+  caja.innerHTML = `
+    <p class="subtitulo">Nuevo rango o sección</p>
+    <div class="cat-tipo">
+      <label><input type="radio" name="catNuevoTipo" value="edad" checked /> Por edad</label>
+      <label><input type="radio" name="catNuevoTipo" value="nombre" /> Sin edad (ej. Latino pareja, Waltz)</label>
+    </div>
+    <div class="cat-dos" id="catNuevoEdades">
+      <label class="cat-campo"><span class="etiqueta-campo">Edad mínima</span><input type="number" class="input-texto" id="catNuevoMin" min="${CAT_EDAD_MIN}" max="${CAT_EDAD_MAX}" inputmode="numeric" /></label>
+      <label class="cat-campo"><span class="etiqueta-campo">Edad máxima</span><input type="number" class="input-texto" id="catNuevoMax" min="${CAT_EDAD_MIN}" max="${CAT_EDAD_MAX}" inputmode="numeric" /></label>
+    </div>
+    <label class="cat-campo" id="catNuevoNombreCaja" hidden><span class="etiqueta-campo">Nombre para el enlace</span><input type="text" class="input-texto" id="catNuevoEnlace" maxlength="60" placeholder="Ej. Hip Hop Teens" /></label>
+    <p class="pista-campo" id="catNuevoVista"></p>
+    <div class="cat-dos">
+      <label class="cat-campo"><span class="etiqueta-campo">Nombre en el botón</span><input type="text" class="input-texto" id="catNuevoChip" maxlength="60" placeholder="Ej. 3 a 5 años" /></label>
+      <label class="cat-campo"><span class="etiqueta-campo">Emoji</span><input type="text" class="input-texto" id="catNuevoEmoji" maxlength="16" placeholder="Ej. 🩰" /></label>
+    </div>
+    <label class="cat-campo"><span class="etiqueta-campo">Título</span><input type="text" class="input-texto" id="catNuevoTitulo" maxlength="120" placeholder="Ej. Little Movers" /></label>
+    <label class="cat-campo"><span class="etiqueta-campo">Subtítulo</span><input type="text" class="input-texto" id="catNuevoSubtitulo" maxlength="120" /></label>
+    <p class="mensaje-form" id="mensajeCatNuevo"></p>
+    <div class="precio-botones">
+      <button class="btn-grande btn-siguiente btn-chico" type="button" id="btnCatNuevoCrear">＋ Agregar y llenar sus clases</button>
+      <button class="btn-secundario btn-chico" type="button" id="btnCatNuevoCancelar">Cancelar</button>
+    </div>`;
+  catNuevoVista();
+}
+
+function catNuevoDatos() {
+  const porEdad = document.querySelector('input[name="catNuevoTipo"]:checked').value === "edad";
+  const num = (id) => (el(id).value.trim() === "" ? NaN : Number(el(id).value));
+  return {
+    porEdad,
+    edad: porEdad ? { min: num("catNuevoMin"), max: num("catNuevoMax") } : null,
+    enlace: porEdad ? "" : el("catNuevoEnlace").value,
+  };
+}
+
+function catNuevoVista() {
+  const d = catNuevoDatos();
+  el("catNuevoEdades").hidden = !d.porEdad;
+  el("catNuevoNombreCaja").hidden = d.porEdad;
+  let id = "";
+  if (d.porEdad && Number.isInteger(d.edad.min) && Number.isInteger(d.edad.max)) id = catIdDeEdad(d.edad.min, d.edad.max);
+  if (!d.porEdad) id = catIdDeNombre(d.enlace);
+  el("catNuevoVista").innerHTML = id ? `Enlace: <b>${preciosEsc(catEnlace(id).replace("https://", ""))}</b>` : "El enlace se arma solo con la edad o el nombre.";
+}
+
+el("btnCatNuevo").addEventListener("click", () => {
+  catCreando = true;
+  el("catNuevo").dataset.abierto = "";
+  pintarNuevoCatalogo();
+  el("catNuevo").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+el("catNuevo").addEventListener("input", (e) => {
+  // Con la edad, el botón se llena solo («3 a 5 años») mientras no lo cambien.
+  const d = catNuevoDatos();
+  const chip = el("catNuevoChip");
+  if (e.target.id !== "catNuevoChip" && (!chip.value || chip.dataset.auto === "1")) {
+    const auto = d.porEdad
+      ? Number.isInteger(d.edad.min) && Number.isInteger(d.edad.max) ? catTextoEdades(d.edad.min, d.edad.max) : ""
+      : d.enlace.trim();
+    chip.value = auto;
+    chip.dataset.auto = "1";
+  }
+  if (e.target.id === "catNuevoChip") chip.dataset.auto = "";
+  catNuevoVista();
+});
+el("catNuevo").addEventListener("change", catNuevoVista);
+
+el("catNuevo").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.id === "btnCatNuevoCancelar") {
+    catCreando = false;
+    return pintarNuevoCatalogo();
+  }
+  if (b.id !== "btnCatNuevoCrear") return;
+  const d = catNuevoDatos();
+  const chip = el("catNuevoChip").value.trim();
+  const titulo = el("catNuevoTitulo").value.trim();
+  let error = "";
+  if (d.porEdad && (!Number.isInteger(d.edad.min) || !Number.isInteger(d.edad.max))) error = "Escribe la edad mínima y máxima.";
+  else if (!d.porEdad && !/[a-z]/.test(catIdDeNombre(d.enlace))) error = "Escribe el nombre para el enlace (con letras).";
+  else if (!chip) error = "Escribe el nombre en el botón.";
+  else if (!titulo) error = "Escribe el título.";
+  if (error) return mensajeShow("mensajeCatNuevo", error, "error");
+  const base = catGrupo();
+  const etiquetaPrecio = (base && base.clases[0] && base.clases[0].precios[0] && base.clases[0].precios[0].label) || "Mensualidad";
+  const s = {
+    chip,
+    emoji: el("catNuevoEmoji").value.trim(),
+    titulo,
+    subtitulo: el("catNuevoSubtitulo").value.trim(),
+    notaGeneral: "",
+    clases: [{ nombre: "", horarios: [""], precios: [{ label: etiquetaPrecio, valor: "" }], inscripcion: "" }],
+    _k: `nueva-${++catNuevas}`,
+    _id: "",
+    _edad: d.edad,
+    _edad0: null,
+    _enlace: d.enlace.trim(),
+  };
+  catBorrador.secciones.push(s);
+  catSeccion = s._k;
+  catCreando = false;
+  pintarCatalogo();
+  mensajeShow("mensajeCatalogo", `${catNombre(s)} quedó agregada (sin guardar). Llena sus clases abajo y toca «💾 Guardar».`, "ok");
+  el("catEditor").scrollIntoView({ behavior: "smooth", block: "start" });
+});
 
 function catCampo(etiqueta, campo, valor, { area = false, max = 120, pista = "", lugar = "" } = {}) {
   const attrs = `data-cat-campo="${campo}" maxlength="${max}" placeholder="${preciosEsc(lugar)}"`;
@@ -10080,6 +10393,39 @@ function catCampo(etiqueta, campo, valor, { area = false, max = 120, pista = "",
 function inscripcionComun(g) {
   const valores = [...new Set(g.clases.map((c) => c.inscripcion || ""))];
   return valores.length === 1 ? valores[0] : "";
+}
+
+function catCajaEdad(g) {
+  if (g._edad) {
+    const v = (n) => (Number.isFinite(n) ? n : "");
+    return `
+      <div class="cat-dos">
+        <label class="cat-campo"><span class="etiqueta-campo">Edad mínima</span><input type="number" class="input-texto" data-cat-edad="min" min="${CAT_EDAD_MIN}" max="${CAT_EDAD_MAX}" inputmode="numeric" value="${v(g._edad.min)}" /></label>
+        <label class="cat-campo"><span class="etiqueta-campo">Edad máxima</span><input type="number" class="input-texto" data-cat-edad="max" min="${CAT_EDAD_MIN}" max="${CAT_EDAD_MAX}" inputmode="numeric" value="${v(g._edad.max)}" /></label>
+      </div>
+      <p class="pista-campo">Cambiar la edad cambia el enlace (ej. 2-4 → 3-5); el enlace viejo sigue funcionando y lleva al nuevo.</p>`;
+  }
+  if (!g._id) return catCampo("Nombre para el enlace", "g:_enlace", g._enlace || "", { max: 60, lugar: "Ej. Hip Hop Teens" });
+  return `<p class="pista-campo">Sección sin edad: su enlace no cambia.</p>`;
+}
+
+function catCajaQuitar(g) {
+  if (catQuitando !== g._k) {
+    return `<button class="btn-secundario btn-chico cat-quitar-seccion" type="button" id="btnCatQuitarSeccion"${catBorrador.secciones.length === 1 ? " disabled" : ""}>🗑 Quitar esta sección</button>`;
+  }
+  const id = catIdDe(g);
+  return `
+    <div class="precio-confirmar">
+      <p class="pista-campo"><b>¿Quitar ${preciosEsc(catNombre(g))}?</b> ${
+        g._id
+          ? `Su enlace (?edad=${preciosEsc(g._id)}) mostrará «Esta información se actualizó» con el catálogo completo. Se guarda en «Secciones quitadas» y se puede recuperar desde ahí o desde el historial.`
+          : `Es nueva y todavía no se ha guardado${id ? ` (?edad=${preciosEsc(id)})` : ""}: solo se descarta.`
+      } Se aplica al tocar «💾 Guardar».</p>
+      <div class="precio-botones">
+        <button class="btn-grande btn-siguiente btn-chico" type="button" id="btnCatQuitarSi">🗑 Sí, quitar</button>
+        <button class="btn-secundario btn-chico" type="button" id="btnCatQuitarNo">Cancelar</button>
+      </div>
+    </div>`;
 }
 
 function pintarEditorSeccion() {
@@ -10122,6 +10468,7 @@ function pintarEditorSeccion() {
     .join("");
   el("catEditor").innerHTML = `
     <div class="cat-seccion">
+      ${catCajaEdad(g)}
       <div class="cat-dos">
         ${catCampo("Nombre en el botón", "g:chip", g.chip, { max: 60 })}
         ${catCampo("Emoji", "g:emoji", g.emoji || "", { max: 16 })}
@@ -10139,7 +10486,8 @@ function pintarEditorSeccion() {
     </div>
     <p class="subtitulo">Clases (${g.clases.length})</p>
     ${clases}
-    <button class="btn-secundario btn-ancho" type="button" id="btnCatAgregarClase">＋ Agregar clase</button>`;
+    <button class="btn-secundario btn-ancho" type="button" id="btnCatAgregarClase">＋ Agregar clase</button>
+    <div class="cat-zona-quitar" id="catZonaQuitar">${catCajaQuitar(g)}</div>`;
 }
 
 function pintarEstadoCatalogo() {
@@ -10147,9 +10495,10 @@ function pintarEstadoCatalogo() {
   el("catSinGuardar").hidden = !cambios;
   el("btnCatDescartar").hidden = !cambios;
   el("catBarraGuardar").classList.toggle("con-cambios", cambios);
-  el("btnCatGuardar").title = cambios ? "" : "No hay cambios para guardar.";
+  const problemas = cambios && catProblemas().length;
+  el("btnCatGuardar").title = !cambios ? "No hay cambios para guardar." : problemas ? "Primero corrige lo que dice ⚠️ arriba." : "";
   pintarCandadosPrecios();
-  if (!cambios) el("btnCatGuardar").disabled = true;
+  if (!cambios || problemas) el("btnCatGuardar").disabled = true;
 }
 
 function pintarHistorialCatalogo() {
@@ -10171,12 +10520,53 @@ function pintarHistorialCatalogo() {
   pintarCandadosPrecios();
 }
 
+// «Secciones quitadas»: el archivo del Worker. «♻️ Recuperar» la vuelve a
+// poner (sin guardar) con sus clases y su edad de entonces.
+function pintarQuitadasCatalogo() {
+  const q = ((catDatos && catDatos.datos.quitadas) || []).filter((x) => !catBorrador.secciones.some((s) => s._recuperada === x.clave));
+  el("catQuitadasCuantas").textContent = q.length ? `(${q.length})` : "";
+  el("catQuitadas").innerHTML = q.length
+    ? q
+        .map(
+          (x) => `
+        <div class="precio-historial">
+          <div><b>${preciosEsc(`${x.grupo.emoji ? x.grupo.emoji + " " : ""}${x.grupo.chip}`)}</b> · ?edad=${preciosEsc(x.grupo.id)}${x.rango ? ` · ${preciosEsc(catTextoEdades(x.rango.min, x.rango.max))}` : ""}</div>
+          <div class="pista-campo">Quitada el ${preciosEsc(preciosFecha(x.fecha))}${x.quien ? ` por ${preciosEsc(x.quien)}` : ""} · ${x.grupo.clases.length} clase${x.grupo.clases.length === 1 ? "" : "s"}</div>
+          <button class="btn-enlace" type="button" data-cat-recuperar="${preciosEsc(x.clave)}">♻️ Recuperar</button>
+        </div>`
+        )
+        .join("")
+    : `<p class="lista-vacia">No hay secciones quitadas.</p>`;
+}
+
+el("catQuitadas").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cat-recuperar]");
+  if (!b || !catBorrador) return;
+  const x = ((catDatos && catDatos.datos.quitadas) || []).find((q) => q.clave === b.dataset.catRecuperar);
+  if (!x) return;
+  const s = {
+    ...catCopia(x.grupo),
+    _k: `nueva-${++catNuevas}`,
+    _id: "",
+    _edad: x.rango ? { ...x.rango } : null,
+    _edad0: null,
+    _enlace: x.rango ? "" : x.grupo.id,
+    _recuperada: x.clave,
+  };
+  delete s.id;
+  catBorrador.secciones.push(s);
+  catSeccion = s._k;
+  pintarCatalogo();
+  mensajeShow("mensajeCatalogo", `${catNombre(s)} se recuperó (sin guardar). Revisa su edad y toca «💾 Guardar».`, "ok");
+  el("catEditor").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
 function cajaRegresoCatalogo(version) {
   const x = (catDatos.historial || []).find((h) => h.version === version);
   if (!x) return "";
   return `
     <div class="precio-confirmar">
-      <p class="pista-campo"><b>¿Volver a la versión del ${preciosEsc(preciosFecha(x.fecha))}</b> (${preciosEsc(x.quien || "—")})? Lo de ahora queda guardado en el historial.${catHayCambios() ? " <b>Los cambios sin guardar se pierden.</b>" : ""}</p>
+      <p class="pista-campo"><b>¿Volver a la versión del ${preciosEsc(preciosFecha(x.fecha))}</b> (${preciosEsc(x.quien || "—")})? Lo de ahora queda guardado en el historial; los enlaces que se mandaron después siguen funcionando.${catHayCambios() ? " <b>Los cambios sin guardar se pierden.</b>" : ""}</p>
       <div class="precio-botones">
         <button class="btn-grande btn-siguiente btn-chico" type="button" id="btnCatRegresarSi" data-con-direccion>↩️ Sí, volver</button>
         <button class="btn-secundario btn-chico" type="button" id="btnCatRegresarNo">Cancelar</button>
@@ -10186,6 +10576,7 @@ function cajaRegresoCatalogo(version) {
 
 el("selectCatSeccion").addEventListener("change", (e) => {
   catSeccion = e.target.value;
+  catQuitando = "";
   pintarCatalogo();
 });
 
@@ -10194,7 +10585,17 @@ el("catEditor").addEventListener("input", (e) => {
   const g = catGrupo();
   const t = e.target;
   if (!g) return;
-  if (t.dataset.catCampo) {
+  if (t.dataset.catEdad) {
+    // Si el botón decía la edad («2 a 4 años»), cambia con ella; un nombre propio se respeta.
+    const antes = Number.isInteger(g._edad.min) && Number.isInteger(g._edad.max) ? catTextoEdades(g._edad.min, g._edad.max) : "";
+    g._edad[t.dataset.catEdad] = t.value.trim() === "" ? NaN : Number(t.value);
+    const { min, max } = g._edad;
+    if (antes && g.chip === antes && Number.isInteger(min) && Number.isInteger(max) && min <= max) {
+      g.chip = catTextoEdades(min, max);
+      const campo = el("catEditor").querySelector('[data-cat-campo="g:chip"]');
+      if (campo) campo.value = g.chip;
+    }
+  } else if (t.dataset.catCampo) {
     const campo = t.dataset.catCampo;
     if (campo.startsWith("g:")) g[campo.slice(2)] = t.value;
     else {
@@ -10209,10 +10610,8 @@ el("catEditor").addEventListener("input", (e) => {
     const c = g.clases[Number(t.closest("[data-clase]").dataset.clase)];
     c.precios[Number(t.closest("[data-precio]").dataset.precio)][t.dataset.catPrecio] = t.value;
   } else return;
-  if (t.dataset.catCampo === "g:chip" || t.dataset.catCampo === "g:emoji") {
-    const op = el("selectCatSeccion").selectedOptions[0];
-    if (op) op.textContent = `${g.emoji ? g.emoji + " " : ""}${g.chip}`;
-  }
+  pintarEnlaceCatalogo();
+  pintarAvisosCatalogo();
   pintarEstadoCatalogo();
 });
 
@@ -10222,6 +10621,25 @@ el("catEditor").addEventListener("click", (e) => {
   if (!b || b.disabled || !g) return;
   const d = b.dataset;
   const mover = (i, j) => ([g.clases[i], g.clases[j]] = [g.clases[j], g.clases[i]]);
+  if (b.id === "btnCatQuitarSeccion") {
+    catQuitando = g._k;
+    el("catZonaQuitar").innerHTML = catCajaQuitar(g);
+    return el("catZonaQuitar").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  if (b.id === "btnCatQuitarNo") {
+    catQuitando = "";
+    el("catZonaQuitar").innerHTML = catCajaQuitar(g);
+    return;
+  }
+  if (b.id === "btnCatQuitarSi") {
+    catBorrador.secciones = catBorrador.secciones.filter((s) => s !== g);
+    if (g._id) catBorrador.quitar.push(g._id);
+    catQuitando = "";
+    catSeccion = (catBorrador.secciones[0] || {})._k || "";
+    pintarCatalogo();
+    mensajeShow("mensajeCatalogo", `${catNombre(g)} se quitará al tocar «💾 Guardar».${g._id ? " Queda en «Secciones quitadas»." : ""}`, "ok");
+    return;
+  }
   if (b.id === "btnCatAgregarClase") {
     const base = g.clases[g.clases.length - 1] || {};
     g.clases.push({ nombre: "", horarios: [""], precios: [{ label: (base.precios && base.precios[0] && base.precios[0].label) || "Mensualidad", valor: "" }], inscripcion: base.inscripcion || "" });
@@ -10246,11 +10664,14 @@ el("catEditor").addEventListener("click", (e) => {
 // Abre el enlace de verdad; con cambios sin guardar, los manda por
 // localStorage (mismo dominio) y catalogo.html los muestra con un aviso.
 el("btnCatVerFamilia").addEventListener("click", () => {
-  if (!catBorrador) return;
-  let url = `catalogo.html?edad=${encodeURIComponent(catSeccion)}`;
+  const s = catGrupo();
+  if (!catBorrador || !s) return;
+  const id = catIdDe(s);
+  if (!id) return mensajeShow("mensajeCatalogo", s._edad ? "Primero escribe la edad mínima y máxima." : "Primero escribe el nombre para el enlace.", "error");
+  let url = `catalogo.html?edad=${encodeURIComponent(id)}`;
   if (catHayCambios()) {
     try {
-      localStorage.setItem("catalogo_vista_previa", JSON.stringify(catBorrador));
+      localStorage.setItem("catalogo_vista_previa", JSON.stringify(catParaVistaPrevia()));
       url += "&vistaPrevia=1";
     } catch (e) {
       mensajeShow("mensajeCatalogo", "Este navegador no deja abrir la vista previa; se abre el catálogo guardado.", "error");
@@ -10260,8 +10681,10 @@ el("btnCatVerFamilia").addEventListener("click", () => {
 });
 
 el("btnCatDescartar").addEventListener("click", () => {
-  catBorrador = catCopia(catDatos.datos);
+  catBorrador = catModelo(catDatos.datos);
   catRegresando = "";
+  catQuitando = "";
+  if (!catBorrador.secciones.some((s) => s._k === catSeccion)) catSeccion = (catBorrador.secciones[0] || {})._k || "";
   mensajeShow("mensajeCatalogo", "Se descartaron los cambios.", "ok");
   pintarCatalogo();
 });
@@ -10281,18 +10704,28 @@ function catFaltaNombre() {
 el("btnCatGuardar").addEventListener("click", async () => {
   if (!catHayCambios() || catGuardando) return;
   if (!claveDireccion) return mensajeShow("mensajeCatalogo", "Primero desbloquea con la Clave de Dirección (arriba).", "error");
+  const problemas = catProblemas();
+  if (problemas.length) {
+    pintarAvisosCatalogo();
+    return el("catAvisos").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
   const quien = preciosQuien();
   if (!quien) return catFaltaNombre();
+  // Después de guardar, la misma sección sigue elegida (con su enlace nuevo).
+  const s = catGrupo();
+  const idDespues = s ? catIdDe(s) : "";
   catGuardando = true;
   pintarCandadosPrecios();
   mensajeShow("mensajeCatalogo", "Guardando...");
   try {
-    const d = await llamarWorker({ accion: "recepcionCatalogoGuardar", clave: claveRecepcion, claveDireccion, quien, version: catDatos.version, datos: catBorrador });
+    const d = await llamarWorker({ accion: "recepcionCatalogoGuardar", clave: claveRecepcion, claveDireccion, quien, version: catDatos.version, datos: catParaGuardar() });
     catDatos = d;
-    catBorrador = catCopia(d.datos);
+    catBorrador = catModelo(d.datos);
     catRegresando = "";
+    catQuitando = "";
+    catSeccion = catBorrador.secciones.some((x) => x._k === idDespues) ? idDespues : (catBorrador.secciones[0] || {})._k || "";
     pintarCatalogo();
-    mensajeShow("mensajeCatalogo", "✅ Guardado. Ya se ve en el enlace del catálogo y en el quiz.", "ok");
+    mensajeShow("mensajeCatalogo", "✅ Guardado. Ya se ve en el enlace del catálogo, en el quiz y en la ruleta.", "ok");
   } catch (e) {
     catErrorComun(e);
   } finally {
@@ -10331,8 +10764,10 @@ el("pantallaPrecios").addEventListener("click", async (e) => {
   try {
     const d = await llamarWorker({ accion: "recepcionCatalogoRegresar", clave: claveRecepcion, claveDireccion, quien, version: catDatos.version, aVersion: catRegresando });
     catDatos = d;
-    catBorrador = catCopia(d.datos);
+    catBorrador = catModelo(d.datos);
     catRegresando = "";
+    catQuitando = "";
+    if (!catBorrador.secciones.some((s) => s._k === catSeccion)) catSeccion = (catBorrador.secciones[0] || {})._k || "";
     pintarCatalogo();
     mensajeShow("mensajeCatalogo", "✅ Listo: el catálogo regresó a esa versión.", "ok");
     el("mensajeCatalogo").scrollIntoView({ behavior: "smooth", block: "center" });

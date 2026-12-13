@@ -2054,3 +2054,21 @@ body.sin-scroll{ overflow:hidden; }
 .cat-sin-guardar{ margin:0 0 6px; font-size:13px; }
 .cat-precio{ grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) 40px; }
 .cat-precio .input-texto{ padding:10px 10px; }
+
+/* Catálogo: rangos nuevos, enlace con «Copiar», quitar y recuperar (2026-12-12) */
+.cat-fila-seccion{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.cat-fila-seccion select{ flex:1 1 220px; min-width:0; margin:0; }
+.cat-fila-seccion .btn-chico{ flex:0 0 auto; }
+.cat-enlace{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:8px 0 4px; font-size:14px; }
+.cat-enlace-texto{ min-width:0; overflow-wrap:anywhere; }
+.cat-enlace .pista-campo{ flex-basis:100%; margin:0; }
+.cat-nuevo{ background:#fff7fb; border:2px dashed #ef4b9b; border-radius:16px; padding:12px; margin-top:10px; }
+.cat-nuevo .subtitulo{ margin-top:0; }
+.cat-tipo{ display:flex; flex-wrap:wrap; gap:6px 16px; font-weight:600; font-size:14px; }
+.cat-tipo label{ display:flex; align-items:center; gap:6px; }
+.cat-avisos{ margin-top:12px; background:#fff4e5; border:1px solid #f0b35a; color:#7a4a00; border-radius:14px; padding:10px 12px; font-size:14px; }
+.cat-avisos ul{ margin:6px 0 0; padding-left:18px; }
+.cat-zona-quitar{ margin-top:14px; }
+.cat-quitar-seccion{ color:#b00020; border-color:#e7a1ad; }
+.cat-quitadas-caja{ margin-top:14px; }
+.cat-quitadas-caja summary{ cursor:pointer; }
