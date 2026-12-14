@@ -245,6 +245,9 @@
     cont.appendChild(datos);
 
     const show = seccion("🪩 Show de Fin de Año");
+    // El texto completo del show (el de la ficha de inscripción o el que
+    // Recepción puso en estos términos) va ANTES de la pregunta.
+    if (op.show.items && op.show.items.length) show.appendChild(bloqueTerminos({ titulo: op.show.titulo, bloques: [{ titulo: "", items: op.show.items }] }));
     show.appendChild(crear("p", "ad-pregunta", op.show.pregunta));
     show.appendChild(botonesSiNo("show", [["SI", op.show.textoSi], ["NO", op.show.textoNo]], participaShow, (v) => (participaShow = v)));
     cont.appendChild(show);

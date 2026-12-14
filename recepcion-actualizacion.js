@@ -70,7 +70,7 @@
     try {
       datos = await llamar(payload, { direccion: true });
       pintar();
-      mensaje(textoOk, "ok");
+      mensaje(typeof textoOk === "function" ? textoOk(datos) : textoOk, "ok");
     } catch (e) {
       revisarErrorDireccion(e);
       mensaje(e.message, "error");
@@ -150,11 +150,11 @@
     cont.replaceChildren();
     if (parte === "general") {
       cont.append(cajaInterruptor("activa", "General (toda la academia)", datos.config.activa), cajaAnio());
-      cont.append(editorTerminos("Academia", "📋 Términos Academia (menores de edad)"), editorTerminos("Adultos", "📋 Términos Adultos"));
+      cont.append(editorTerminos("Academia"), editorTerminos("Adultos"));
     } else {
       cont.append(cajaInterruptor("especialActiva", "Grupo especial", datos.config.especialActiva));
       cont.append(n("p", "pista-campo", "Las alumnas del Grupo especial ven SOLO estos términos (sean menores o adultas); los campos siguen la ficha que elijan."));
-      cont.append(editorTerminos("Especial", "📋 Términos del Grupo especial"), cajaGrupoEspecial());
+      cont.append(editorTerminos("Especial"), cajaGrupoEspecial());
     }
     cont.append(listado());
     candados();
@@ -184,21 +184,56 @@
     return caja;
   }
 
-  // Editor de términos: título y bloques (título + un punto por línea).
-  function editorTerminos(tipo, titulo) {
+  // Qué edita cada editor y a quién le sale (para no confundirlo con la ficha
+  // de inscripción, que se edita en «📝 Fichas» y es otra cosa).
+  const EDITORES = {
+    Academia: { nombre: "Términos de Academia", quienes: "las alumnas MENORES de edad que NO son del Grupo especial" },
+    Adultos: { nombre: "Términos de Adultos", quienes: "las alumnas ADULTAS que NO son del Grupo especial" },
+    Especial: { nombre: "Términos del Grupo especial", quienes: "SOLO las alumnas del Grupo especial (menores y adultas)" },
+  };
+  const abiertos = new Set(); // editores abiertos (siguen abiertos al guardar)
+
+  // Una lista de puntos: un textarea, un punto por línea.
+  function areaPuntos(items, alCambiar, lugar) {
+    const area = n("textarea", "input-texto ad-area");
+    area.rows = Math.min(14, Math.max(4, items.length + 1));
+    area.value = items.join("\n");
+    area.placeholder = lugar || "Un punto por línea";
+    area.addEventListener("input", () => alCambiar(area.value.split("\n")));
+    return area;
+  }
+  function campoTexto(etiqueta, valor, alCambiar, max = 120, lugar = "") {
+    const caja = n("div", "");
+    const i = n("input", "input-texto");
+    i.value = valor || "";
+    i.maxLength = max;
+    i.placeholder = lugar;
+    i.addEventListener("input", () => alCambiar(i.value));
+    caja.append(n("p", "etiqueta-campo", etiqueta), i);
+    return caja;
+  }
+
+  // Editor de términos: título, bloques (título + un punto por línea) y la
+  // parte del show (texto completo antes de la pregunta + la pregunta).
+  function editorTerminos(tipo) {
+    const info = EDITORES[tipo];
     const t = datos.terminos[tipo];
     if (!borradores[tipo] || borradores[tipo].version !== t.version) borradores[tipo] = { version: t.version, terminos: JSON.parse(JSON.stringify(t.terminos)) };
     const b = borradores[tipo].terminos;
+    if (!b.show) b.show = { titulo: "🎭 Show de Fin de Año", items: [], pregunta: "", textoSi: "Sí", textoNo: "No" };
     const caja = n("details", "ad-caja ad-terminos-editor");
-    const resumen = n("summary", "subtitulo", `${titulo} · v${t.version}`);
-    caja.append(resumen);
-    caja.append(n("p", "pista-campo", `Guardada ${fecha(t.fecha)} por ${t.por || "—"}.${t.minimo ? ` Desde la v${t.minimo} se pidió aceptar de nuevo.` : ""}`));
-    const tituloInput = n("input", "input-texto");
-    tituloInput.value = b.titulo || "";
-    tituloInput.maxLength = 120;
-    tituloInput.placeholder = "Título (opcional)";
-    tituloInput.addEventListener("input", () => (b.titulo = tituloInput.value));
-    caja.append(n("p", "etiqueta-campo", "Título"), tituloInput);
+    caja.open = abiertos.has(tipo);
+    caja.addEventListener("toggle", () => (caja.open ? abiertos.add(tipo) : abiertos.delete(tipo)));
+    caja.append(n("summary", "subtitulo", `📋 ${info.nombre} · versión ${t.version}`));
+    const aviso = n("div", "ad-editando");
+    aviso.append(n("p", "ad-editando-titulo", `Estás editando: ${info.nombre} (actualización de datos)`));
+    aviso.append(n("p", "", `Los ven ${info.quienes} en «📝 Actualiza tus datos» del portal.`));
+    aviso.append(n("p", "", "No cambia la ficha pública de inscripción: esa se edita en «📝 Fichas» (arriba)."));
+    caja.append(aviso);
+    caja.append(n("p", "pista-campo", `Versión ${t.version}, guardada ${fecha(t.fecha)} por ${t.por || "—"}.${t.minimo ? ` Desde la versión ${t.minimo} se pidió aceptar de nuevo.` : ""}`));
+    caja.append(campoTexto("Título", b.titulo, (v) => (b.titulo = v), 120, "Título (opcional)"));
+
+    caja.append(n("p", "subtitulo ad-subeditor", "📋 Términos y políticas"));
     const bloques = n("div", "ad-bloques");
     const pintarBloques = () => {
       bloques.replaceChildren();
@@ -214,12 +249,7 @@
           b.bloques.splice(i, 1);
           pintarBloques();
         }));
-        const area = n("textarea", "input-texto ad-area");
-        area.rows = Math.min(14, Math.max(4, bl.items.length + 1));
-        area.value = bl.items.join("\n");
-        area.placeholder = "Un punto por línea";
-        area.addEventListener("input", () => (bl.items = area.value.split("\n")));
-        x.append(cab, n("p", "pista-campo", "Un punto por línea (cada línea sale numerada)."), area);
+        x.append(cab, n("p", "pista-campo", "Un punto por línea (cada línea sale numerada)."), areaPuntos(bl.items, (v) => (bl.items = v)));
         bloques.append(x);
       });
     };
@@ -229,6 +259,24 @@
       b.bloques.push({ titulo: "", items: [] });
       pintarBloques();
     }));
+
+    caja.append(n("p", "subtitulo ad-subeditor", "🪩 Show: texto completo y pregunta"));
+    caja.append(n("p", "pista-campo", "El texto sale completo ANTES de la pregunta Sí / No del show."));
+    caja.append(campoTexto("Título del texto del show", b.show.titulo, (v) => (b.show.titulo = v), 120, "Ej. 🎭 Contrato Show Fin de Año"));
+    caja.append(n("p", "etiqueta-campo", "Texto del show (un punto por línea)"), areaPuntos(b.show.items, (v) => (b.show.items = v)));
+    caja.append(campoTexto("Pregunta", b.show.pregunta, (v) => (b.show.pregunta = v), 200, "Ej. ¿Autorizas que participe en el Show de Fin de Año?"));
+    const respuestas = n("div", "ad-fila");
+    respuestas.append(campoTexto("Respuesta «Sí»", b.show.textoSi, (v) => (b.show.textoSi = v), 40), campoTexto("Respuesta «No»", b.show.textoNo, (v) => (b.show.textoNo = v), 40));
+    caja.append(respuestas);
+
+    caja.append(
+      boton("📄 Copiar los textos de la ficha de inscripción", "btn-enlace", () => {
+        borradores[tipo] = { version: t.version, terminos: JSON.parse(JSON.stringify(datos.desdeFicha[tipo])) };
+        abiertos.add(tipo);
+        pintar();
+        mensaje(`Se copiaron los textos de hoy de la ficha de inscripción a ${info.nombre}. Todavía no se guardan: revisa y toca «💾 Guardar versión nueva».`, "ok");
+      })
+    );
     const pedir = n("label", "ad-check");
     const casilla = n("input");
     casilla.type = "checkbox";
@@ -236,11 +284,20 @@
     caja.append(pedir);
     const fila = n("div", "ad-fila");
     fila.append(
-      boton("💾 Guardar versión nueva 🔒", "btn-grande btn-siguiente btn-chico", () => {
+      boton(`💾 Guardar versión nueva de ${info.nombre} 🔒`, "btn-grande btn-siguiente btn-chico", () => {
         if (!quien()) return mensaje("Escribe tu nombre arriba (queda en el historial).", "error");
+        const limpio = (items) => items.map((i) => i.trim()).filter(Boolean);
+        abiertos.add(tipo);
         accionDireccion(
-          { accion: "recepcionActualizacionDatosTerminos", tipo, version: t.version, terminos: { titulo: b.titulo, bloques: b.bloques.map((x) => ({ titulo: x.titulo, items: x.items.map((i) => i.trim()).filter(Boolean) })) }, pedirDeNuevo: casilla.checked, quien: quien() },
-          `Términos ${tipo} guardados como versión nueva.${casilla.checked ? " Se pedirá aceptarlos de nuevo." : ""}`
+          {
+            accion: "recepcionActualizacionDatosTerminos",
+            tipo,
+            version: t.version,
+            terminos: { titulo: b.titulo, bloques: b.bloques.map((x) => ({ titulo: x.titulo, items: limpio(x.items) })), show: { ...b.show, items: limpio(b.show.items) } },
+            pedirDeNuevo: casilla.checked,
+            quien: quien(),
+          },
+          (d) => `✅ Versión ${d.terminos[tipo].version} guardada: ${info.nombre}. Ya la ven ${info.quienes} al abrir el formulario.${casilla.checked ? " Se pedirá aceptarla de nuevo." : ""}`
         );
       }, { direccion: true }),
       boton("Descartar cambios", "btn-secundario btn-chico", () => {
@@ -252,7 +309,7 @@
     if (t.historial && t.historial.length > 1) {
       const h = n("details", "ad-historial");
       h.append(n("summary", "", "🕑 Versiones anteriores"));
-      for (const v of t.historial) h.append(n("p", "pista-campo", `v${v.version} · ${fecha(v.fecha)} · ${v.por || "—"}${v.pedirDeNuevo ? " · pidió aceptar de nuevo" : ""}`));
+      for (const v of t.historial) h.append(n("p", "pista-campo", `Versión ${v.version} · ${fecha(v.fecha)} · ${v.por || "—"}${v.pedirDeNuevo ? " · pidió aceptar de nuevo" : ""}`));
       caja.append(h);
     }
     return caja;
