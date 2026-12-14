@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="temas-fecha.css?v=emojis-rapidos-v2" />
-<link rel="stylesheet" href="portal.css?v=video-show-v1" />
+<link rel="stylesheet" href="portal.css?v=actualizacion-v1" />
 <link rel="stylesheet" href="juego-baile.css?v=1" />
 </head>
 <body>
@@ -129,6 +129,10 @@
       </div>
       <p class="racha-explicacion" id="rachaExplicacion">semanas seguidas de asistencia, sin faltar ninguna</p>
     </div>
+
+    <!-- Solo si Recepción encendió la Actualización de datos para esta alumna (ver actualizacion-datos.js). -->
+    <button class="btn-grande btn-siguiente ad-tarjeta" id="btnActualizaDatos" type="button" hidden>📝 Actualiza tus datos</button>
+    <p class="mensaje-clave-ok" id="mensajeActualizaDatosOk" hidden>✅ ¡Gracias! Tus datos quedaron actualizados.</p>
 
     <!-- Solo si Recepción lo encendió y la alumna tiene bailes (ver portal.js, ESTADO DEL TRAJE). -->
     <!-- Solo si Recepción lo encendió y la alumna sale en el show (ver portal.js, FOTO DEL SHOW). -->
@@ -312,6 +316,14 @@
     <button class="btn-grande btn-siguiente" id="btnAtrasVideoShow" type="button">← Volver al perfil</button>
   </section>
 
+  <!-- ============ PANTALLA 5C3: ACTUALIZACIÓN DE DATOS (ver actualizacion-datos.js) ============ -->
+  <section id="pantallaActualizaDatos" class="pantalla" hidden>
+    <p class="perfil-nombre" id="adTitulo">📝 Actualiza tus datos</p>
+    <p id="adMensaje" class="vs-mensaje" role="status" hidden></p>
+    <div id="adContenido" class="vs-contenido"></div>
+    <button class="btn-grande btn-secundario ad-volver" id="btnAtrasActualizaDatos" type="button">← Volver al perfil</button>
+  </section>
+
   <!-- ============ PANTALLA 5D: AVISOS DE ENTRADAS ============ -->
   <section id="pantallaAvisosEntradas" class="pantalla" hidden>
     <p class="perfil-nombre">🎟️ Avisos de entradas</p>
@@ -381,8 +393,9 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="temas-fecha.js?v=emojis-rapidos-v2"></script>
-<script src="portal.js?v=video-show-v1"></script>
+<script src="portal.js?v=actualizacion-v1"></script>
 <script src="video-show.js?v=video-show-v7"></script>
+<script src="actualizacion-datos.js?v=actualizacion-v1"></script>
 <script src="juego-baile.js?v=1"></script>
 <script>
   if ("serviceWorker" in navigator) {

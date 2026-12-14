@@ -1789,3 +1789,31 @@ border:0; background:#fff; color:#333; font-size:20px; font-weight:700; cursor:p
 .vs-aviso-familia{ margin-top:12px; padding:12px; border-radius:12px; background:rgba(255,159,28,.12); color:#7a4a00; font-size:clamp(13px,3.6vw,15px); display:flex; flex-direction:column; gap:6px; }
 .vs-aviso-familia-titulo{ font-weight:700; }
 .vs-seguir{ margin-top:6px; }
+
+/*=====================================
+  ACTUALIZACIÓN DE DATOS (actualizacion-datos.js)
+=====================================*/
+.ad-tarjeta{ background:linear-gradient(135deg,#7b5cff,#ef4b9b); box-shadow:0 10px 24px rgba(123,92,255,.30); }
+.ad-tarjeta-lista{ background:#fff; color:#1f7a4f; border:2px solid #2eb67d; box-shadow:none; }
+.ad-seccion{ background:#fff; border-radius:16px; padding:14px; box-shadow:0 2px 10px rgba(0,0,0,.06); display:flex; flex-direction:column; gap:8px; }
+.ad-campo{ display:flex; flex-direction:column; gap:4px; margin-top:6px; }
+.ad-etiqueta{ font-weight:700; color:#555; font-size:clamp(13.5px,3.8vw,15px); }
+.ad-input{ box-sizing:border-box; }
+textarea.ad-input{ resize:vertical; min-height:80px; }
+.ad-ayuda{ color:#888; font-size:clamp(12.5px,3.4vw,14px); margin:0; }
+.ad-fila-fecha{ display:grid; grid-template-columns:minmax(0,.75fr) minmax(0,1.55fr) minmax(0,1fr); gap:6px; }
+.ad-fila-fecha select{ padding-left:6px; padding-right:2px; font-size:clamp(13.5px,3.8vw,16px); }
+.ad-opciones{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.ad-opcion{ border:2px solid #ffd8ea; background:#fff; color:#555; border-radius:14px; padding:12px 8px; font:inherit; font-weight:700; font-size:clamp(14px,3.9vw,16px); cursor:pointer; }
+.ad-opcion-activa{ border-color:#ef4b9b; background:#fff0f7; color:#ef4b9b; box-shadow:0 0 0 3px rgba(239,75,155,.12); }
+.ad-pregunta{ margin:0; color:#444; font-size:clamp(14px,3.9vw,16px); }
+.ad-terminos{ max-height:320px; overflow:auto; border:1px solid #ffe3f0; border-radius:12px; padding:10px 12px; background:#fffafd; font-size:clamp(13px,3.6vw,14.5px); color:#444; -webkit-overflow-scrolling:touch; }
+.ad-terminos-titulo{ font-weight:800; color:#ef4b9b; margin:0 0 6px; }
+.ad-terminos-bloque{ font-weight:700; margin:10px 0 4px; }
+.ad-terminos-lista{ margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; overflow-wrap:anywhere; }
+.ad-acepto{ display:flex; align-items:flex-start; gap:10px; font-weight:700; color:#444; font-size:clamp(14px,3.9vw,16px); margin-top:4px; cursor:pointer; }
+.ad-acepto input{ width:24px; height:24px; accent-color:#ef4b9b; flex:0 0 auto; margin:0; }
+.ad-foto{ display:flex; flex-direction:column; align-items:center; gap:8px; }
+.ad-foto-img{ width:120px; height:120px; object-fit:cover; border-radius:50%; border:3px solid #ffd8ea; }
+.ad-foto-boton{ text-align:center; box-sizing:border-box; }
+.ad-volver{ width:100%; margin-top:16px; }

@@ -2072,3 +2072,44 @@ body.sin-scroll{ overflow:hidden; }
 .cat-quitar-seccion{ color:#b00020; border-color:#e7a1ad; }
 .cat-quitadas-caja{ margin-top:14px; }
 .cat-quitadas-caja summary{ cursor:pointer; }
+
+/* Actualización de datos del portal (recepcion-actualizacion.js, 2026-12-14) */
+.ficha-modos{ margin-bottom:12px; }
+.ficha-modos button{ flex:1 1 0; }
+.ad-caja{ background:white; border:1px solid #f3d3e3; border-radius:16px; padding:12px; margin-top:12px; box-shadow:0 4px 14px rgba(239,75,155,.08); min-width:0; }
+.ad-caja .subtitulo{ margin-top:0; }
+.ad-caja-clave{ background:#fff7fb; border-style:dashed; }
+.ad-fila{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
+.ad-fila > .input-texto{ flex:1 1 180px; min-width:0; margin:0; }
+.ad-anio{ max-width:120px; }
+.ad-estado{ font-weight:700; font-size:14px; margin:4px 0; }
+.ad-estado-si{ color:#1f7a4f; }
+.ad-estado-no{ color:#8a6577; }
+.ad-terminos-editor summary{ cursor:pointer; }
+.ad-bloque{ border-top:1px dashed #f3d3e3; padding-top:8px; margin-top:8px; }
+.ad-area{ width:100%; box-sizing:border-box; resize:vertical; font-family:inherit; margin-top:4px; }
+.ad-check{ display:flex; gap:8px; align-items:flex-start; font-size:14px; margin-top:10px; }
+.ad-check input{ width:20px; height:20px; flex:0 0 auto; accent-color:#ef4b9b; }
+.ad-historial{ margin-top:8px; font-size:14px; }
+.ad-resultados, .ad-miembros{ display:flex; flex-direction:column; gap:4px; margin-top:6px; }
+.ad-resultado{ justify-content:space-between; margin-top:0; padding:6px 0; border-bottom:1px solid #f8e3ee; }
+.ad-resultado span{ flex:1 1 160px; min-width:0; overflow-wrap:anywhere; font-size:14px; }
+.ad-confirmar{ margin-top:8px; }
+.ad-contadores{ font-weight:700; font-size:14px; color:#555; }
+.ad-acciones .btn-chico{ flex:1 1 auto; }
+.ad-filas{ display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+.ad-alumna{ border:1px solid #f3d3e3; border-left:5px solid #f0b35a; border-radius:12px; padding:8px 10px; }
+.ad-alumna-completa{ border-left-color:#2eb67d; }
+.ad-alumna-anterior{ border-left-color:#7b5cff; }
+.ad-alumna .pista-campo{ margin:2px 0 0; }
+.ad-alumna-cab{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; cursor:pointer; }
+.ad-alumna-cab input{ width:20px; height:20px; accent-color:#ef4b9b; margin:0; }
+.ad-alumna-cab b{ flex:1 1 140px; min-width:0; overflow-wrap:anywhere; }
+.ad-badge{ font-size:12px; font-weight:700; border-radius:999px; padding:2px 8px; background:#fff4e5; color:#7a4a00; white-space:nowrap; }
+.ad-badge-completa{ background:#e6f7ef; color:#1f7a4f; }
+.ad-badge-anterior{ background:#efeaff; color:#4b2fc4; }
+.ad-alerta{ background:#fff4e5; border:1px solid #f0b35a; color:#7a4a00; border-radius:10px; padding:6px 8px; font-size:13px; margin:6px 0 0; }
+.ad-cambios{ font-size:13px; margin-top:4px; }
+.ad-cambios-texto{ white-space:pre-line; margin:4px 0 0; overflow-wrap:anywhere; }
+.ad-whatsapp{ display:inline-block; margin-top:6px; text-decoration:none; }
+.ad-ejemplo{ white-space:pre-wrap; overflow-wrap:anywhere; background:#f7fbf8; border:1px solid #cfe9db; border-radius:10px; padding:8px 10px; font:inherit; font-size:13px; }

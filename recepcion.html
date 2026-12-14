@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="recepcion.css?v=catalogo-v2" />
+<link rel="stylesheet" href="recepcion.css?v=actualizacion-v1" />
 </head>
 <body>
 
@@ -151,6 +151,34 @@
       <span class="barra-titulo">📝 Fichas de inscripción</span>
     </div>
 
+    <div class="ficha-tabs ficha-modos" id="fichasModos">
+      <button type="button" data-modo="fichas" class="activa">📝 Fichas</button>
+      <button type="button" data-modo="actualizacion">🔄 Actualización de datos</button>
+    </div>
+
+    <!-- Actualización de datos del portal (ver recepcion-actualizacion.js). -->
+    <div id="fichasModoActualizacion" hidden>
+      <p class="pista-campo">Las familias revisan sus datos desde el portal («📝 Actualiza tus datos»), contestan si participan en el show y aceptan los términos. Ver el avance y mandar recordatorios es libre; encender, apagar, los términos y el Grupo especial piden la Clave de Dirección.</p>
+      <div class="ad-caja ad-caja-clave">
+        <div id="adFilaClave" class="ad-fila">
+          <input type="password" id="inputAdClaveDireccion" class="input-texto" placeholder="Clave de Dirección" autocomplete="off" />
+          <button class="btn-secundario btn-chico" id="btnAdDesbloquear" type="button">🔓 Desbloquear</button>
+        </div>
+        <p id="adEstadoClave" class="ad-estado ad-estado-si" hidden>🔓 Desbloqueado en esta pestaña. <button class="btn-enlace" id="btnAdBloquear" type="button">Bloquear</button></p>
+        <div id="adCajaQuien" hidden>
+          <p class="etiqueta-campo">Tu nombre (queda en el historial de los términos)</p>
+          <input type="text" id="inputAdQuien" class="input-texto" maxlength="60" placeholder="Ej. Ana" autocomplete="off" />
+        </div>
+      </div>
+      <div class="ficha-tabs" id="adPartes">
+        <button type="button" data-parte="general" class="activa">General</button>
+        <button type="button" data-parte="especial">Grupo especial</button>
+      </div>
+      <p class="mensaje-form" id="mensajeActualizacion"></p>
+      <div id="adContenido"></div>
+    </div>
+
+    <div id="fichasModoFichas">
     <p class="etiqueta-campo">Links públicos</p>
     <div id="fichasLinks" class="ficha-links"></div>
 
@@ -185,6 +213,7 @@
         <button class="btn-secundario" id="btnCerrarVistaPreviaFicha" type="button">✕ Cerrar</button>
       </div>
       <iframe id="marcoVistaPreviaFicha" title="Vista previa de la ficha" src="about:blank"></iframe>
+    </div>
     </div>
   </section>
 
@@ -1872,5 +1901,6 @@
      mandar el link a un servicio de afuera). -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="fichas-editor.js?v=fichas-v1"></script>
+<script src="recepcion-actualizacion.js?v=actualizacion-v1"></script>
 </body>
 </html>
