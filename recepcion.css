@@ -2118,3 +2118,10 @@ body.sin-scroll{ overflow:hidden; }
 .ad-editando-titulo{ font-weight:800; }
 .ad-editando-fichas{ margin-top:0; }
 .ad-subeditor{ margin-top:14px; border-top:1px solid #f3d3e3; padding-top:10px; }
+
+/* Tarjetas del Inicio del portal (recepcion-actualizacion.js, 2026-12-22) */
+.ad-tarjetas-lista{ display:flex; flex-direction:column; gap:6px; margin:8px 0; }
+.ad-tarjeta-fila{ display:flex; align-items:center; gap:6px; border:1px solid #f3d3e3; border-radius:12px; padding:6px 8px; background:#fffafd; }
+.ad-tarjeta-nombre{ flex:1; display:flex; align-items:center; gap:8px; min-height:40px; cursor:pointer; overflow-wrap:anywhere; }
+.ad-tarjeta-nombre input{ width:20px; height:20px; flex:none; }
+.ad-tarjeta-mover{ flex:none; min-width:40px; min-height:40px; padding:0; }

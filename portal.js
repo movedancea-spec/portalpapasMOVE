@@ -189,6 +189,9 @@ function mostrarPantalla(id) {
     detenerPollingChat();
   }
   mostrarError("");
+  // Menú nuevo (portal-menu.js, 2026-12-22): pestañas, barra de abajo y el
+  // botón «atrás» del teléfono. Si un index.html viejo no lo cargó, no pasa nada.
+  if (window.PortalMenu) window.PortalMenu.alMostrarPantalla(id);
 }
 
 function mostrarError(msg) {
@@ -585,6 +588,7 @@ async function cargarResumenAsistencia() {
     if (!alumnaSeleccionada || alumnaSeleccionada.id !== alumnaDeEstaConsulta) return;
 
     el("textoSaludoSemanal").textContent = elegirSaludoSemanal(primerNombre, datos.clasesSemana);
+    document.dispatchEvent(new CustomEvent("portal:resumen", { detail: { alumnaId: alumnaDeEstaConsulta, racha: datos.racha || 0, clasesSemana: datos.clasesSemana || 0 } }));
     bloque.hidden = false;
 
     const bloqueRacha = el("bloqueRacha");
@@ -600,6 +604,8 @@ async function cargarResumenAsistencia() {
     }
   } catch (e) {
     bloque.hidden = true;
+    // El Inicio quita la tarjeta de racha en vez de quedarse «cargando».
+    document.dispatchEvent(new CustomEvent("portal:resumen", { detail: { alumnaId: alumnaDeEstaConsulta, racha: null } }));
   }
 }
 
@@ -1204,6 +1210,12 @@ function asegurarBloqueNotificacionesPush() {
   bloque = document.createElement("div");
   bloque.id = "bloqueNotificacionesPush";
   bloque.style.margin = "14px 0";
+  // Con el menú nuevo tiene su lugar fijo en «Más».
+  const lugar = el("lugarNotificacionesPush");
+  if (lugar) {
+    lugar.appendChild(bloque);
+    return bloque;
+  }
   const listaPerfil = el("perfilLista");
   if (listaPerfil && listaPerfil.parentNode) {
     listaPerfil.parentNode.insertBefore(bloque, listaPerfil);
@@ -1471,6 +1483,12 @@ function asegurarBloqueAsistenciaMes() {
   bloque = document.createElement("div");
   bloque.id = "bloqueAsistenciaMes";
   bloque.style.margin = "14px 0";
+  // Con el menú nuevo vive en «Clases».
+  const lugar = el("lugarAsistenciaMes");
+  if (lugar) {
+    lugar.appendChild(bloque);
+    return bloque;
+  }
   const listaPerfil = el("perfilLista");
   if (listaPerfil && listaPerfil.parentNode) {
     listaPerfil.parentNode.insertBefore(bloque, listaPerfil);
@@ -1692,7 +1710,7 @@ function renderPerfil(datos) {
       // El botón "🎯 Objetivo mensual de clases" va justo debajo de
       // "Tu clase" (appendChild reubica el nodo, no lo duplica, así
       // que su evento de click sigue funcionando igual).
-      if (f.campo === "CLASE" && bloqueObjetivos) {
+      if (f.campo === "CLASE" && bloqueObjetivos && !el("lugarAsistenciaMes")) {
         cont.appendChild(bloqueObjetivos);
       }
     });
@@ -1701,7 +1719,8 @@ function renderPerfil(datos) {
   // mes" — no es parte de la lista de campos del perfil, así que se
   // ubica aparte, después del forEach.
   const seccionPago = el("seccionPago");
-  if (btnHistorial && seccionPago && seccionPago.parentNode) {
+  // Con el menú nuevo ya está en su lugar dentro de «Pagos».
+  if (btnHistorial && seccionPago && seccionPago.parentNode && !el("lugarAsistenciaMes")) {
     seccionPago.parentNode.insertBefore(btnHistorial, seccionPago);
   }
 
@@ -2452,6 +2471,7 @@ function construirFilaParticipacionShow(f) {
 
 function renderPago(pago) {
   pagoActual = pago || null;
+  document.dispatchEvent(new CustomEvent("portal:pago", { detail: pagoActual }));
   const seccion = el("seccionPago");
 
   if (!pagoActual) {

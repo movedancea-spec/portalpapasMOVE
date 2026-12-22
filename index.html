@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>MOVE Dance Academy - Portal de Alumnas</title>
 
 <!-- App instalable (PWA) -->
@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="temas-fecha.css?v=emojis-rapidos-v2" />
-<link rel="stylesheet" href="portal.css?v=actualizacion-v1" />
+<link rel="stylesheet" href="portal.css?v=menu-v2" />
 <link rel="stylesheet" href="juego-baile.css?v=1" />
 </head>
 <body>
@@ -106,165 +106,206 @@
     <p class="mensaje-recuperar" id="mensajeRecuperarClave" hidden></p>
   </section>
 
-  <!-- ============ PANTALLA 3: PERFIL ============ -->
+  <!-- ============ PANTALLA 3: PORTAL CON MENÚ (portal-menu.js, 2026-12-22) ============
+       Cinco pestañas: Inicio, Clases, Pagos, Mensajes y Más. Todos los botones y
+       secciones de antes siguen aquí con el mismo id (portal.js los usa igual),
+       solo cambiaron de lugar. -->
   <section id="pantallaPerfil" class="pantalla" hidden>
-    <img id="fotoPerfil" class="foto-perfil" hidden />
-    <div class="bloque-foto-perfil">
-      <label class="btn-editar-foto-perfil" for="inputFotoPerfil" id="labelFotoPerfil">
-        <span id="textoFotoPerfil">📷 Cambiar foto</span>
-      </label>
-      <input type="file" id="inputFotoPerfil" accept="image/*" hidden />
-    </div>
-    <p class="mensaje-clave-ok" id="mensajeFotoPerfilOk" hidden>✅ Foto actualizada.</p>
-    <p class="perfil-nombre" id="perfilNombre"></p>
-
-    <div id="bloqueSaludoSemanal" class="bloque-saludo-semanal" hidden>
-      <p id="textoSaludoSemanal" class="texto-saludo-semanal"></p>
-    </div>
-
-    <div id="bloqueRacha" class="bloque-racha" hidden>
-      <div class="racha-numero-fila">
-        <span class="racha-fuego">🔥</span>
-        <span class="racha-numero" id="rachaNumero">0</span>
+    <header class="app-cabecera">
+      <!-- Foto (la misma de siempre, #fotoPerfil) o iniciales; al tocarla, «Mi perfil». -->
+      <button type="button" class="avatar-alumna" id="avatarCabecera" data-ir-tab="perfil" aria-label="Ver mi perfil y cambiar la foto">
+        <img id="fotoPerfil" class="foto-perfil" alt="" hidden />
+        <span class="avatar-iniciales" aria-hidden="true"></span>
+      </button>
+      <div class="app-cabecera-texto">
+        <p class="app-saludo">¡Hola, <span id="appSaludoNombre"></span>! 👋</p>
+        <p class="perfil-nombre" id="perfilNombre"></p>
       </div>
-      <p class="racha-explicacion" id="rachaExplicacion">semanas seguidas de asistencia, sin faltar ninguna</p>
+    </header>
+    <!-- Hermanas (clave familiar): se cambia de hija desde cualquier pestaña. -->
+    <div id="chipsFamilia" class="chips-familia"></div>
+
+    <!-- ---------- INICIO ---------- -->
+    <div id="tabInicio" class="tab-panel">
+      <!-- Solo si Recepción encendió la Actualización de datos y a esta alumna le falta (ver actualizacion-datos.js). -->
+      <button class="btn-grande btn-siguiente ad-tarjeta inicio-aviso-datos" id="btnActualizaDatos" type="button" hidden>📝 Actualiza tus datos</button>
+      <p class="mensaje-clave-ok" id="mensajeActualizaDatosOk" hidden>✅ ¡Gracias! Tus datos quedaron actualizados.</p>
+
+      <div id="bloqueSaludoSemanal" class="bloque-saludo-semanal" hidden>
+        <p id="textoSaludoSemanal" class="texto-saludo-semanal"></p>
+      </div>
+
+      <!-- Tarjetas: las arma portal-menu.js en el orden que eligió Recepción. -->
+      <div id="inicioTarjetas" class="inicio-tarjetas" aria-live="polite"></div>
     </div>
 
-    <!-- Solo si Recepción encendió la Actualización de datos para esta alumna (ver actualizacion-datos.js). -->
-    <button class="btn-grande btn-siguiente ad-tarjeta" id="btnActualizaDatos" type="button" hidden>📝 Actualiza tus datos</button>
-    <p class="mensaje-clave-ok" id="mensajeActualizaDatosOk" hidden>✅ ¡Gracias! Tus datos quedaron actualizados.</p>
+    <!-- ---------- CLASES ---------- -->
+    <div id="tabClases" class="tab-panel" hidden>
+      <h2 class="tab-titulo">🩰 Clases</h2>
+      <div id="clasesProxima"></div>
+      <div id="bloqueRacha" class="bloque-racha" hidden>
+        <div class="racha-numero-fila">
+          <span class="racha-fuego">🔥</span>
+          <span class="racha-numero" id="rachaNumero">0</span>
+        </div>
+        <p class="racha-explicacion" id="rachaExplicacion">semanas seguidas de asistencia, sin faltar ninguna</p>
+      </div>
 
-    <!-- Solo si Recepción lo encendió y la alumna tiene bailes (ver portal.js, ESTADO DEL TRAJE). -->
-    <!-- Solo si Recepción lo encendió y la alumna sale en el show (ver portal.js, FOTO DEL SHOW). -->
-    <button class="btn-grande btn-siguiente" id="btnFotoShow" type="button" hidden>📸 Foto del show</button>
-    <button class="btn-grande btn-siguiente" id="btnEstadoTrajes" type="button" hidden>👗 Estado de trajes</button>
-    <!-- Solo si Recepción lo encendió y la alumna sale en el show (ver video-show.js). -->
-    <button class="btn-grande btn-siguiente" id="btnVideoShow" type="button" hidden>🎬 Comprar Video Show</button>
+      <div id="lugarAsistenciaMes"></div>
+      <div id="bloqueObjetivosMensuales">
+        <button class="btn-secundario btn-ancho" id="btnObjetivosMensuales" type="button" hidden>🎯 Objetivo mensual de clases</button>
+        <div id="panelObjetivosMensuales" class="panel-objetivos-mensuales" hidden></div>
+      </div>
 
-    <button class="btn-grande btn-siguiente" id="btnMensajesAnuncios" type="button">📢 Mensajes e información importante MOVE</button>
-    <button class="btn-grande btn-siguiente" id="btnMensajesMaestra" type="button">👩‍🏫 Mensajes de tu maestra</button>
-    <button class="btn-grande btn-siguiente" id="btnMisReconocimientos" type="button">💗 Mis reconocimientos</button>
-    <!-- Recepción lo puede ocultar (AVISO ENTRADAS PORTAL; ver portal.js, AVISOS DE ENTRADAS). -->
-    <button class="btn-grande btn-siguiente" id="btnAvisosEntradas" type="button">🎟️ Avisos de entradas</button>
-    <button class="btn-grande btn-siguiente" id="btnInfoImportante" type="button">📋 Información importante</button>
-    <button class="btn-grande btn-siguiente" id="btnJugarBaile" type="button">🎮 Jugar</button>
+      <div id="bloqueVideosClase">
+        <button class="btn-secundario btn-ancho" id="btnVideosClase" type="button" hidden>🎥 Videos de mis clases</button>
+        <div id="panelVideosClase" class="panel-videos-clase" hidden></div>
+      </div>
 
-    <div id="bloqueFamilia" class="bloque-familia">
-      <div id="chipsFamilia" class="chips-familia"></div>
+      <div id="bloqueAudiosClase">
+        <button class="btn-secundario btn-ancho" id="btnAudiosClase" type="button" hidden>🎵 Audios de mis clases</button>
+        <div id="panelAudiosClase" class="panel-videos-clase" hidden></div>
+      </div>
 
-      <button class="btn-enlace" id="btnUnirFamilia" type="button">🔗 Unir con otra hija (funciona en cualquier dispositivo)</button>
-      <div id="bloqueUnirFamilia" hidden>
-        <p class="aviso-familia">Busca a tu otra hija y escribe su clave para unirlas en el mismo grupo familiar permanente.</p>
-        <input type="text" id="buscarHermanaUnir" class="buscador" placeholder="Escribe su nombre..." autocomplete="off" />
-        <div id="listaHermanaUnir" class="lista-alumnas"></div>
+      <button class="btn-grande btn-siguiente" id="btnVerEvaluaciones">📊 Ver mis evaluaciones</button>
+      <button class="btn-grande btn-siguiente" id="btnEvaluarMaestras" type="button" hidden>⭐ Evaluar a mis maestras</button>
+    </div>
 
-        <div id="bloqueConfirmarUnir" hidden>
-          <p class="nombre-elegido" id="nombreHermanaUnirElegida"></p>
-          <input type="password" id="inputClaveHermanaUnir" class="input-clave-chica" placeholder="Clave de tu otra hija" autocomplete="off" />
+    <!-- ---------- PAGOS ---------- -->
+    <div id="tabPagos" class="tab-panel" hidden>
+      <h2 class="tab-titulo">💳 Pagos</h2>
+      <section id="seccionPago" class="seccion-pago" hidden>
+        <p class="pago-titulo">💳 Mensualidad de este mes</p>
+        <div class="pago-fila">
+          <span class="perfil-etiqueta">Estado</span>
+          <span id="pagoEstadoBadge"></span>
+        </div>
+        <p class="pago-monto" id="pagoMonto" hidden></p>
 
-          <p class="aviso-familia">Si es la primera vez que unen a dos hijas, elige aquí la clave familiar que van a usar juntas. Si ya tienen una clave familiar, déjalo en blanco.</p>
-          <input type="password" id="inputClaveFamiliarNuevaUnir" class="input-clave-chica" placeholder="Nueva clave familiar (opcional)" autocomplete="new-password" minlength="6" />
-          <input type="password" id="inputClaveFamiliarNuevaUnirConfirmar" class="input-clave-chica" placeholder="Confirmar clave familiar (opcional)" autocomplete="new-password" minlength="6" />
+        <button class="btn-grande btn-siguiente" id="btnGenerarLink" hidden>Generar link de pago →</button>
+        <a class="btn-grande btn-siguiente btn-link-pago" id="linkPagar" href="#" target="_blank" rel="noopener" hidden>💳 Pagar ahora</a>
 
-          <button class="btn-secundario btn-ancho" id="btnConfirmarUnirFamilia" type="button">Unir a las dos</button>
-          <button class="btn-enlace" id="btnCancelarUnirFamilia" type="button">Cancelar</button>
+        <div id="bloqueComprobante">
+          <p class="campo-label" id="comprobanteEtiqueta">📎 Sube tu comprobante de pago</p>
+          <label class="btn-secundario btn-subir-archivo" id="labelSubirArchivo" style="display:block;">
+            <span id="textoSubirArchivo">Elegir archivo</span>
+            <input type="file" id="inputComprobante" accept="image/*,.pdf" hidden />
+          </label>
+          <p class="comprobante-ok" id="comprobanteOk" hidden>✅ Ya subiste tu comprobante de pago.</p>
+        </div>
+      </section>
+
+      <button class="btn-grande btn-siguiente" id="btnHistorialPagos">📅 Historial de mensualidades</button>
+
+      <section id="seccionPagosEspeciales" class="seccion-pago" hidden>
+        <p class="pago-titulo">🎽 Pagos especiales (trajes / competencias)</p>
+        <div id="listaPagosEspeciales" class="lista-pagos-especiales"></div>
+      </section>
+    </div>
+
+    <!-- ---------- MENSAJES ---------- -->
+    <div id="tabMensajes" class="tab-panel" hidden>
+      <h2 class="tab-titulo">💬 Mensajes</h2>
+      <div class="lista-menu" id="grupoMensajesLista">
+        <button class="fila-menu" id="btnMensajesAnuncios" type="button">📢 Mensajes e información importante MOVE</button>
+        <button class="fila-menu" id="btnMensajesMaestra" type="button">👩‍🏫 Mensajes de tu maestra</button>
+        <button class="fila-menu" id="btnInfoImportante" type="button">📋 Información importante</button>
+        <button class="fila-menu" id="btnChat" type="button">💬 Hablar con las maestras</button>
+        <button class="fila-menu" id="btnMisReconocimientos" type="button">💗 Mis reconocimientos</button>
+        <!-- Recepción lo puede ocultar (AVISO ENTRADAS PORTAL; ver portal.js, AVISOS DE ENTRADAS). -->
+        <button class="fila-menu" id="btnAvisosEntradas" type="button">🎟️ Avisos de entradas</button>
+      </div>
+    </div>
+
+    <!-- ---------- SECCIONES DE «MÁS» (se abren desde el panel «Más» del menú) ---------- -->
+    <div id="tabPerfil" class="tab-panel" hidden>
+      <h2 class="tab-titulo">👤 Mi perfil</h2>
+      <div class="bloque-foto-perfil">
+        <label class="btn-editar-foto-perfil" for="inputFotoPerfil" id="labelFotoPerfil">
+          <span id="textoFotoPerfil">📷 Cambiar foto</span>
+        </label>
+        <input type="file" id="inputFotoPerfil" accept="image/*" hidden />
+      </div>
+      <p class="mensaje-clave-ok" id="mensajeFotoPerfilOk" hidden>✅ Foto actualizada.</p>
+      <!-- Siempre que Recepción tenga encendida la Actualización de datos (también ya completa, para volver a verlos). -->
+      <button class="btn-secundario btn-ancho" id="btnActualizaDatosMas" type="button" hidden>📝 Actualiza tus datos</button>
+      <div id="perfilLista" class="perfil-lista"></div>
+    </div>
+
+    <div id="tabRecogida" class="tab-panel" hidden>
+      <h2 class="tab-titulo">🔐 Código de recogida</h2>
+      <div id="bloqueCodigoRecogida">
+        <button class="btn-secundario btn-ancho" id="btnCodigoRecogida" type="button">🔐 Código de recogida</button>
+        <div id="panelCodigoRecogida" class="bloque-codigo-recogida" hidden></div>
+      </div>
+    </div>
+
+    <div id="tabNotificaciones" class="tab-panel" hidden>
+      <h2 class="tab-titulo">🔔 Notificaciones</h2>
+      <div id="lugarNotificacionesPush"></div>
+    </div>
+
+    <div id="tabFamilia" class="tab-panel" hidden>
+      <h2 class="tab-titulo">👨‍👩‍👧 Mi familia</h2>
+      <div id="bloqueFamilia" class="bloque-familia">
+        <button class="btn-enlace" id="btnUnirFamilia" type="button">🔗 Unir con otra hija (funciona en cualquier dispositivo)</button>
+        <div id="bloqueUnirFamilia" hidden>
+          <p class="aviso-familia">Busca a tu otra hija y escribe su clave para unirlas en el mismo grupo familiar permanente.</p>
+          <input type="text" id="buscarHermanaUnir" class="buscador" placeholder="Escribe su nombre..." autocomplete="off" />
+          <div id="listaHermanaUnir" class="lista-alumnas"></div>
+
+          <div id="bloqueConfirmarUnir" hidden>
+            <p class="nombre-elegido" id="nombreHermanaUnirElegida"></p>
+            <input type="password" id="inputClaveHermanaUnir" class="input-clave-chica" placeholder="Clave de tu otra hija" autocomplete="off" />
+
+            <p class="aviso-familia">Si es la primera vez que unen a dos hijas, elige aquí la clave familiar que van a usar juntas. Si ya tienen una clave familiar, déjalo en blanco.</p>
+            <input type="password" id="inputClaveFamiliarNuevaUnir" class="input-clave-chica" placeholder="Nueva clave familiar (opcional)" autocomplete="new-password" minlength="6" />
+            <input type="password" id="inputClaveFamiliarNuevaUnirConfirmar" class="input-clave-chica" placeholder="Confirmar clave familiar (opcional)" autocomplete="new-password" minlength="6" />
+
+            <button class="btn-secundario btn-ancho" id="btnConfirmarUnirFamilia" type="button">Unir a las dos</button>
+            <button class="btn-enlace" id="btnCancelarUnirFamilia" type="button">Cancelar</button>
+          </div>
+
+          <p class="mensaje-clave-ok" id="mensajeUnirFamiliaOk" hidden></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="tabClave" class="tab-panel" hidden>
+      <h2 class="tab-titulo">🔒 Cambiar clave</h2>
+      <section id="seccionCambiarClave" class="seccion-pago">
+        <p class="pago-titulo" id="tituloCambiarClave">🔒 Cambiar mi clave</p>
+
+        <div id="bloqueCambiarClaveIndividual">
+          <input type="password" id="inputClaveNueva" class="input-clave-chica" placeholder="Nueva clave (mínimo 6 caracteres)" autocomplete="new-password" minlength="6" />
+          <input type="password" id="inputClaveConfirmar" class="input-clave-chica" placeholder="Confirmar nueva clave" autocomplete="new-password" minlength="6" />
+          <button class="btn-secundario btn-ancho" id="btnGuardarClave">Guardar nueva clave</button>
+          <p class="mensaje-clave-ok" id="mensajeClaveOk" hidden>✅ Tu clave se actualizó correctamente.</p>
         </div>
 
-        <p class="mensaje-clave-ok" id="mensajeUnirFamiliaOk" hidden></p>
-      </div>
+        <div id="bloqueCambiarClaveFamiliar" hidden>
+          <p class="aviso-familia">Esta es la clave familiar compartida (con la que ven a todas las hijas juntas). Si quieres cambiar la clave de una sola hija en particular, entra buscando su nombre directamente, no con la clave familiar.</p>
+          <input type="password" id="inputClaveFamiliarNueva" class="input-clave-chica" placeholder="Nueva clave familiar (mínimo 6 caracteres)" autocomplete="new-password" minlength="6" />
+          <input type="password" id="inputClaveFamiliarConfirmar" class="input-clave-chica" placeholder="Confirmar nueva clave familiar" autocomplete="new-password" minlength="6" />
+          <button class="btn-secundario btn-ancho" id="btnGuardarClaveFamiliar">Guardar nueva clave familiar</button>
+          <p class="mensaje-clave-ok" id="mensajeClaveFamiliarOk" hidden>✅ La clave familiar se actualizó correctamente.</p>
+        </div>
+      </section>
     </div>
-
-    <div id="perfilLista" class="perfil-lista"></div>
-
-    <div id="bloqueObjetivosMensuales">
-      <button class="btn-secundario btn-ancho" id="btnObjetivosMensuales" type="button" hidden>🎯 Objetivo mensual de clases</button>
-      <div id="panelObjetivosMensuales" class="panel-objetivos-mensuales" hidden></div>
-    </div>
-
-    <div id="bloqueCodigoRecogida">
-      <button class="btn-secundario btn-ancho" id="btnCodigoRecogida" type="button">🔐 Código de recogida</button>
-      <div id="panelCodigoRecogida" class="bloque-codigo-recogida" hidden></div>
-    </div>
-
-    <section id="seccionPago" class="seccion-pago" hidden>
-      <p class="pago-titulo">💳 Mensualidad de este mes</p>
-      <div class="pago-fila">
-        <span class="perfil-etiqueta">Estado</span>
-        <span id="pagoEstadoBadge"></span>
-      </div>
-      <p class="pago-monto" id="pagoMonto" hidden></p>
-
-      <button class="btn-grande btn-siguiente" id="btnGenerarLink" hidden>Generar link de pago →</button>
-      <a class="btn-grande btn-siguiente btn-link-pago" id="linkPagar" href="#" target="_blank" rel="noopener" hidden>💳 Pagar ahora</a>
-
-      <div id="bloqueComprobante">
-        <p class="campo-label" id="comprobanteEtiqueta">📎 Sube tu comprobante de pago</p>
-        <label class="btn-secundario btn-subir-archivo" id="labelSubirArchivo" style="display:block;">
-          <span id="textoSubirArchivo">Elegir archivo</span>
-          <input type="file" id="inputComprobante" accept="image/*,.pdf" hidden />
-        </label>
-        <p class="comprobante-ok" id="comprobanteOk" hidden>✅ Ya subiste tu comprobante de pago.</p>
-      </div>
-    </section>
-
-    <section id="seccionPagosEspeciales" class="seccion-pago" hidden>
-      <p class="pago-titulo">🎽 Pagos especiales (trajes / competencias)</p>
-      <div id="listaPagosEspeciales" class="lista-pagos-especiales"></div>
-    </section>
-
-    <button class="btn-grande btn-siguiente" id="btnVerEvaluaciones">📊 Ver mis evaluaciones</button>
-
-    <div id="bloqueVideosClase">
-      <button class="btn-secundario btn-ancho" id="btnVideosClase" type="button" hidden>🎥 Videos de mis clases</button>
-      <div id="panelVideosClase" class="panel-videos-clase" hidden></div>
-    </div>
-
-    <div id="bloqueAudiosClase">
-      <button class="btn-secundario btn-ancho" id="btnAudiosClase" type="button" hidden>🎵 Audios de mis clases</button>
-      <div id="panelAudiosClase" class="panel-videos-clase" hidden></div>
-    </div>
-
-    <button class="btn-grande btn-siguiente" id="btnHistorialPagos">📅 Historial de mensualidades</button>
-
-    <button class="btn-grande btn-siguiente" id="btnChat">💬 Hablar con las maestras</button>
-
-    <button class="btn-grande btn-siguiente" id="btnEvaluarMaestras" type="button" hidden>⭐ Evaluar a mis maestras</button>
-
-    <section id="seccionCambiarClave" class="seccion-pago">
-      <p class="pago-titulo" id="tituloCambiarClave">🔒 Cambiar mi clave</p>
-
-      <div id="bloqueCambiarClaveIndividual">
-        <input type="password" id="inputClaveNueva" class="input-clave-chica" placeholder="Nueva clave (mínimo 6 caracteres)" autocomplete="new-password" minlength="6" />
-        <input type="password" id="inputClaveConfirmar" class="input-clave-chica" placeholder="Confirmar nueva clave" autocomplete="new-password" minlength="6" />
-        <button class="btn-secundario btn-ancho" id="btnGuardarClave">Guardar nueva clave</button>
-        <p class="mensaje-clave-ok" id="mensajeClaveOk" hidden>✅ Tu clave se actualizó correctamente.</p>
-      </div>
-
-      <div id="bloqueCambiarClaveFamiliar" hidden>
-        <p class="aviso-familia">Esta es la clave familiar compartida (con la que ven a todas las hijas juntas). Si quieres cambiar la clave de una sola hija en particular, entra buscando su nombre directamente, no con la clave familiar.</p>
-        <input type="password" id="inputClaveFamiliarNueva" class="input-clave-chica" placeholder="Nueva clave familiar (mínimo 6 caracteres)" autocomplete="new-password" minlength="6" />
-        <input type="password" id="inputClaveFamiliarConfirmar" class="input-clave-chica" placeholder="Confirmar nueva clave familiar" autocomplete="new-password" minlength="6" />
-        <button class="btn-secundario btn-ancho" id="btnGuardarClaveFamiliar">Guardar nueva clave familiar</button>
-        <p class="mensaje-clave-ok" id="mensajeClaveFamiliarOk" hidden>✅ La clave familiar se actualizó correctamente.</p>
-      </div>
-    </section>
-
-    <button class="btn-grande btn-siguiente" id="btnSalir">← Salir</button>
-    <button class="btn-enlace" id="btnOlvidarDispositivo" type="button">🗑 Olvidar hijas guardadas en este dispositivo</button>
   </section>
 
   <!-- ============ PANTALLA 4: EVALUACIONES ============ -->
   <section id="pantallaEvaluaciones" class="pantalla" hidden>
     <p class="perfil-nombre" id="evaluacionesTitulo">📊 Mis evaluaciones</p>
     <div id="listaEvaluaciones" class="lista-evaluaciones"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasEvaluaciones">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasEvaluaciones">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 5: HISTORIAL DE MENSUALIDADES ============ -->
   <section id="pantallaHistorialPagos" class="pantalla" hidden>
     <p class="perfil-nombre" id="historialTitulo">📅 Historial de mensualidades</p>
     <div id="listaHistorialPagos" class="lista-historial-pagos"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasHistorial">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasHistorial">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 5B: MENSAJES DE RECEPCIÓN ============ -->
@@ -272,7 +313,7 @@
     <p class="perfil-nombre">📢 Mensajes e información importante MOVE</p>
     <p class="lista-alumnas-aviso" style="padding-top:0;">Anuncios y recordatorios de este mes, con fecha y hora de cuándo se mandaron.</p>
     <div id="listaMensajesAnuncios" class="lista-historial-pagos"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasMensajesAnuncios">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasMensajesAnuncios">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 5C: MENSAJES DE TU MAESTRA ============ -->
@@ -280,7 +321,7 @@
     <p class="perfil-nombre">👩‍🏫 Mensajes de tu maestra</p>
     <p class="lista-alumnas-aviso" style="padding-top:0;">Avisos de este mes de la maestra de cada uno de tus grupos, con fecha y hora de cuándo se mandaron.</p>
     <div id="listaMensajesMaestra" class="lista-historial-pagos"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasMensajesMaestra">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasMensajesMaestra">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 5C-2: MIS RECONOCIMIENTOS ============ -->
@@ -288,7 +329,7 @@
     <p class="perfil-nombre">💗 Mis reconocimientos</p>
     <p class="lista-alumnas-aviso" style="padding-top:0;">Notitas de tus maestras, agrupadas por año y mes — la más reciente arriba.</p>
     <div id="listaReconocimientos"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasReconocimientos">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasReconocimientos">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA: FOTO DEL SHOW ============ -->
@@ -296,7 +337,7 @@
     <p class="perfil-nombre">📸 Foto del show</p>
     <div id="contenidoFotoShow" class="bloque-foto-show"></div>
     <p class="mensaje-foto-show" id="mensajeFotoShow"></p>
-    <button class="btn-grande btn-siguiente" id="btnAtrasFotoShow" type="button">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasFotoShow" type="button">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA: ESTADO DE TRAJES DEL SHOW ============ -->
@@ -304,7 +345,7 @@
     <p class="perfil-nombre">👗 Estado de trajes</p>
     <p class="lista-alumnas-aviso" style="padding-top:0;">Cómo va cada traje para el show. Las fechas las marca Recepción.</p>
     <div id="listaEstadoTrajes" class="bloque-traje-show"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasEstadoTrajes" type="button">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasEstadoTrajes" type="button">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 5C2: VIDEO DEL SHOW (ver video-show.js) ============ -->
@@ -313,7 +354,7 @@
     <p class="lista-alumnas-aviso" style="padding-top:0;">El Video Show se entrega en la academia.</p>
     <p id="vsMensaje" class="vs-mensaje" role="status" hidden></p>
     <div id="vsContenido" class="vs-contenido"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasVideoShow" type="button">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasVideoShow" type="button">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 5C3: ACTUALIZACIÓN DE DATOS (ver actualizacion-datos.js) ============ -->
@@ -321,7 +362,7 @@
     <p class="perfil-nombre" id="adTitulo">📝 Actualiza tus datos</p>
     <p id="adMensaje" class="vs-mensaje" role="status" hidden></p>
     <div id="adContenido" class="vs-contenido"></div>
-    <button class="btn-grande btn-secundario ad-volver" id="btnAtrasActualizaDatos" type="button">← Volver al perfil</button>
+    <button class="btn-grande btn-secundario ad-volver" id="btnAtrasActualizaDatos" type="button">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 5D: AVISOS DE ENTRADAS ============ -->
@@ -329,7 +370,7 @@
     <p class="perfil-nombre">🎟️ Avisos de entradas</p>
     <p class="lista-alumnas-aviso" style="padding-top:0;">Todo lo de tu registro, tu turno y tu compra de entradas del show — antes se mandaba por WhatsApp, ahora se ve aquí.</p>
     <div id="listaAvisosEntradas" class="lista-historial-pagos"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasAvisosEntradas">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasAvisosEntradas">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 5E: INFORMACIÓN IMPORTANTE ============ -->
@@ -337,7 +378,7 @@
     <p class="perfil-nombre">📋 Información importante</p>
     <p class="lista-alumnas-aviso" style="padding-top:0;">Avisos generales de recepción para toda la academia, más reciente arriba.</p>
     <div id="listaInfoImportante" class="lista-historial-pagos"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasInfoImportante">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasInfoImportante">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 6A: ELEGIR MAESTRA ============ -->
@@ -345,7 +386,7 @@
     <p class="perfil-nombre">💬 ¿Con quién quieres hablar?</p>
     <p class="lista-alumnas-aviso" style="padding-top:0;">Cada conversación es privada, solo entre ustedes dos.</p>
     <div id="listaMaestrasChat" class="lista-alumnas"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasSelectorMaestra">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasSelectorMaestra">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 6B: CHAT CON UNA MAESTRA ============ -->
@@ -364,7 +405,7 @@
     <p class="perfil-nombre">⭐ Evalúa a tus maestras</p>
     <p class="lista-alumnas-aviso" style="padding-top:0;">Elige a quién quieres evaluar. Solo puedes evaluar a cada maestra una vez en esta ronda.</p>
     <div id="listaEvalMaestras" class="lista-alumnas"></div>
-    <button class="btn-grande btn-siguiente" id="btnAtrasEvalMaestras">← Volver al perfil</button>
+    <button class="btn-grande btn-siguiente" id="btnAtrasEvalMaestras">← Volver</button>
   </section>
 
   <!-- ============ PANTALLA 7B: FORMULARIO DE EVALUACIÓN ============ -->
@@ -391,12 +432,49 @@
 
 </div>
 
+<!-- Menú del portal: abajo en el celular, a la izquierda en la computadora (portal-menu.js). -->
+<!-- Fondo del panel «Más» en el celular: tocar afuera lo cierra. -->
+<div id="fondoMas" class="fondo-mas" hidden></div>
+<nav id="appNav" class="app-nav" aria-label="Menú del portal" hidden>
+  <!-- Solo en computadora: foto y nombre arriba del menú. -->
+  <div class="app-nav-perfil">
+    <button type="button" class="avatar-alumna" id="avatarMenu" data-ir-tab="perfil" aria-label="Ver mi perfil y cambiar la foto">
+      <img alt="" hidden />
+      <span class="avatar-iniciales" aria-hidden="true"></span>
+    </button>
+    <span class="app-nav-nombre" id="menuNombre"></span>
+  </div>
+  <button type="button" data-tab="inicio"><span class="app-nav-ico" aria-hidden="true">🏠</span><span>Inicio</span></button>
+  <button type="button" data-tab="clases"><span class="app-nav-ico" aria-hidden="true">🩰</span><span>Clases</span></button>
+  <button type="button" data-tab="pagos"><span class="app-nav-ico" aria-hidden="true">💳</span><span>Pagos</span></button>
+  <button type="button" data-tab="mensajes"><span class="app-nav-ico" aria-hidden="true">💬</span><span>Mensajes</span></button>
+  <button type="button" data-tab="mas" id="btnMenuMas" aria-expanded="false" aria-controls="panelMas"><span class="app-nav-ico" aria-hidden="true">☰</span><span>Más</span></button>
+  <!-- Opciones de «Más»: en el celular sube desde la barra; en la computadora se
+       despliega aquí mismo, debajo de «Más» (portal-menu.js). Los botones del show,
+       Jugar, Salir y Olvidar son los mismos de siempre (portal.js los usa igual). -->
+  <div id="panelMas" class="panel-mas" aria-label="Más opciones" hidden>
+    <p class="panel-mas-titulo">Más</p>
+    <button type="button" class="fila-menu" data-ir-tab="perfil">👤 Mi perfil</button>
+    <button type="button" class="fila-menu" id="btnFotoShow" hidden>📸 Foto del show</button>
+    <button type="button" class="fila-menu" id="btnEstadoTrajes" hidden>👗 Estado de trajes</button>
+    <button type="button" class="fila-menu" id="btnVideoShow" hidden>🎬 Comprar Video Show</button>
+    <button type="button" class="fila-menu" data-ir-tab="recogida">🔐 Código de recogida</button>
+    <button type="button" class="fila-menu" data-ir-tab="notificaciones">🔔 Notificaciones</button>
+    <button type="button" class="fila-menu" data-ir-tab="familia">👨‍👩‍👧 Mi familia (unir hermanas)</button>
+    <button type="button" class="fila-menu" data-ir-tab="clave">🔒 Cambiar clave</button>
+    <button type="button" class="fila-menu" id="btnJugarBaile">🎮 Jugar</button>
+    <button type="button" class="fila-menu fila-salir" id="btnSalir">← Salir</button>
+    <button type="button" class="btn-enlace" id="btnOlvidarDispositivo">🗑 Olvidar hijas guardadas en este dispositivo</button>
+  </div>
+</nav>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="temas-fecha.js?v=emojis-rapidos-v2"></script>
-<script src="portal.js?v=actualizacion-v1"></script>
+<script src="portal.js?v=menu-v1"></script>
 <script src="video-show.js?v=video-show-v7"></script>
-<script src="actualizacion-datos.js?v=actualizacion-v2"></script>
+<script src="actualizacion-datos.js?v=menu-v1"></script>
 <script src="juego-baile.js?v=1"></script>
+<script src="portal-menu.js?v=menu-v2"></script>
 <script>
   if ("serviceWorker" in navigator) {
     let registroSW = null;
