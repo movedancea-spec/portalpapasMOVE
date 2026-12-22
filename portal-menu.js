@@ -394,6 +394,13 @@
     if (p.enCurso) return `En clase ahora · hasta las ${p.fin}`;
     return `${mayuscula(p.cuando)} · ${p.inicio} a ${p.fin}`;
   }
+  // Feriados de Recepción («📅 Días feriados») que cayeron en un día de su
+  // clase antes de la próxima: «🚫 El jueves 24 dic no hay clase (Nochebuena)».
+  function avisosSinClase(p) {
+    return (p.sinClase || []).map((f) =>
+      elemento("p", "inicio-sin-clase", `🚫 El ${f.texto} no hay clase${f.nombre ? ` (${f.nombre})` : ""}`)
+    );
+  }
   let promesaProxima = null;
   function pedirProximaClase(consulta, alumnaId) {
     promesaProxima = llamarWorker({ accion: "proximaClaseAlumna", alumnaId, ...credencialesAlumna() })
@@ -409,6 +416,7 @@
       caja.appendChild(elemento("p", "clases-proxima-titulo", "🩰 Próxima clase"));
       caja.appendChild(elemento("p", "clases-proxima-grupo", p.grupo));
       caja.appendChild(elemento("p", "clases-proxima-hora", textoProxima(p)));
+      avisosSinClase(p).forEach((n) => caja.appendChild(n));
       caja.appendChild(elemento("p", "inicio-tarjeta-texto suave", "Según el horario de la academia."));
       lugar.appendChild(caja);
     });
@@ -423,7 +431,7 @@
         t.nodo.hidden = true;
         return;
       }
-      llenar(t, elemento("p", "inicio-tarjeta-fuerte", p.grupo), elemento("p", "inicio-tarjeta-texto", textoProxima(p)));
+      llenar(t, ...avisosSinClase(p), elemento("p", "inicio-tarjeta-fuerte", p.grupo), elemento("p", "inicio-tarjeta-texto", textoProxima(p)));
     });
     return t.nodo;
   }
