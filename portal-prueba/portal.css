@@ -1,0 +1,2155 @@
+/* ===================================================
+   MOVE PORTAL DE ALUMNAS
+   Mismo lenguaje visual que MOVE ACCESS / EVALUACIONES / PRUEBAS
+=================================================== */
+
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:"Poppins",sans-serif;
+}
+
+/* Varios botones/tarjetas de aquí abajo fijan su propio "display"
+   (block/flex) para verse como botón grande de ancho completo. Sin
+   esta regla, ese "display" fijo le gana al atributo "hidden" que la
+   página usa por JavaScript para mostrar/ocultar (por ejemplo,
+   "Generar link de pago" vs "Pagar ahora"), y el elemento se queda
+   visible aunque el código le haya puesto hidden=true. Esta regla
+   asegura que "hidden" SIEMPRE gane, sin importar qué otra clase
+   tenga el elemento. */
+[hidden]{
+display:none !important;
+}
+
+html{
+width:100%;
+min-height:100%;
+}
+
+body{
+width:100%;
+min-height:100vh;
+min-height:100dvh;
+overflow-y:auto;
+overflow-x:hidden;
+display:flex;
+justify-content:center;
+align-items:flex-start;
+padding:30px 20px;
+background:linear-gradient(-45deg,#ffffff,#fff4fb,#ffe9f5,#fff6fc,#ffffff);
+background-size:400% 400%;
+animation:gradientMove 18s ease infinite;
+}
+
+@keyframes gradientMove{
+0%{background-position:0% 50%;}
+50%{background-position:100% 50%;}
+100%{background-position:0% 50%;}
+}
+
+.floating{
+position:fixed;
+border-radius:50%;
+filter:blur(45px);
+opacity:.20;
+animation:float 12s infinite ease-in-out;
+pointer-events:none;
+}
+
+.floating1{ width:180px; height:180px; background:#ff9ed2; left:5%; top:10%; }
+.floating2{ width:240px; height:240px; background:#ffd8ea; right:5%; top:15%; animation-delay:2s; }
+.floating3{ width:170px; height:170px; background:#ffc6df; left:15%; bottom:10%; animation-delay:4s; }
+.floating4{ width:240px; height:240px; background:#ffeaf6; right:10%; bottom:5%; animation-delay:1s; }
+
+@keyframes float{
+50%{ transform:translateY(-25px) translateX(15px); }
+}
+
+/* Decoración de temporada (fechas especiales): vive en temas-fecha.css,
+   compartido con el Panel de Clase y el Biométrico. */
+
+.container{
+width:92%;
+max-width:560px;
+margin:20px auto;
+padding:clamp(20px,6vw,35px);
+border-radius:clamp(20px,5vw,35px);
+background:rgba(255,255,255,.55);
+backdrop-filter:blur(20px);
+-webkit-backdrop-filter:blur(20px);
+box-shadow:0 20px 60px rgba(239,75,155,.18),0 6px 15px rgba(0,0,0,.05);
+text-align:center;
+position:relative;
+z-index:20;
+}
+
+.logo{
+width:80%;
+max-width:260px;
+margin:auto;
+display:block;
+margin-bottom:6px;
+animation:logoFloat 5s ease-in-out infinite;
+filter:drop-shadow(0 15px 25px rgba(239,75,155,.25));
+}
+
+@keyframes logoFloat{
+50%{ transform:translateY(-8px); }
+}
+
+.title{
+font-size:clamp(20px,5vw,28px);
+font-weight:700;
+color:#ef4b9b;
+margin-top:6px;
+margin-bottom:14px;
+}
+
+.pantalla{
+animation:fadeIn .35s ease;
+}
+
+@keyframes fadeIn{
+from{ opacity:0; transform:translateY(10px); }
+to{ opacity:1; transform:translateY(0); }
+}
+
+.loading-text{
+font-size:clamp(16px,4.5vw,20px);
+color:#ef4b9b;
+font-weight:600;
+padding:30px 0;
+}
+
+.subtitulo{
+font-size:clamp(15px,4vw,19px);
+font-weight:700;
+color:#777;
+margin-bottom:14px;
+}
+
+.subtitulo-chico{
+font-size:clamp(12px,3.3vw,14px);
+font-weight:700;
+color:#a15277;
+margin-bottom:8px;
+}
+
+.message{
+font-size:clamp(15px,4vw,18px);
+color:#666;
+font-weight:600;
+margin-bottom:18px;
+}
+
+.mensaje-error{
+min-height:24px;
+color:#e0245e;
+font-weight:700;
+font-size:clamp(13px,3.5vw,15px);
+margin-top:14px;
+}
+
+/*=====================================
+BUSCADOR + LISTA DE ALUMNAS
+=====================================*/
+
+.buscador{
+width:100%;
+border:2px solid #ffd8ea;
+border-radius:14px;
+padding:clamp(10px,3vw,14px);
+font-size:clamp(14px,4vw,16px);
+font-family:inherit;
+color:#555;
+background:white;
+outline:none;
+transition:.18s;
+margin-bottom:12px;
+}
+
+.buscador:focus{
+border-color:#ef4b9b;
+box-shadow:0 0 0 3px rgba(239,75,155,.15);
+outline:2px solid #ef4b9b;
+outline-offset:2px;
+}
+
+.lista-alumnas{
+display:flex;
+flex-direction:column;
+gap:8px;
+max-height:42vh;
+overflow-y:auto;
+padding:4px;
+}
+
+.lista-alumnas button{
+border:2px solid #ffe3f0;
+border-radius:14px;
+padding:clamp(12px,3.5vw,16px);
+font-size:clamp(14px,4vw,16px);
+font-weight:700;
+color:#555;
+background:white;
+cursor:pointer;
+transition:.15s;
+text-align:left;
+}
+
+.lista-alumnas button:active{ transform:scale(.98); }
+
+.lista-alumnas button:hover{
+border-color:#ef4b9b;
+color:#ef4b9b;
+background:rgba(239,75,155,.06);
+}
+
+.lista-alumnas-aviso{
+color:#999;
+font-size:clamp(13px,3.5vw,15px);
+font-weight:600;
+text-align:center;
+padding:18px 8px;
+}
+
+/*=====================================
+ENTRADA DE CLAVE (PIN)
+=====================================*/
+
+.nombre-elegido{
+font-size:clamp(18px,5vw,22px);
+font-weight:800;
+color:#ef4b9b;
+margin-bottom:16px;
+}
+
+.input-clave{
+width:100%;
+border:2px solid #ffd8ea;
+border-radius:16px;
+padding:clamp(16px,4.5vw,20px);
+font-size:clamp(22px,7vw,30px);
+font-weight:700;
+letter-spacing:6px;
+text-align:center;
+color:#ef4b9b;
+font-family:inherit;
+outline:none;
+transition:.18s;
+margin-bottom:6px;
+}
+
+.input-clave:focus{
+border-color:#ef4b9b;
+box-shadow:0 0 0 3px rgba(239,75,155,.15);
+outline:2px solid #ef4b9b;
+outline-offset:2px;
+}
+
+/*=====================================
+BOTONES GRANDES
+=====================================*/
+
+.btn-grande{
+width:100%;
+border:none;
+border-radius:18px;
+padding:clamp(14px,4.5vw,18px);
+font-size:clamp(16px,4.5vw,19px);
+font-weight:700;
+color:white;
+cursor:pointer;
+transition:.18s;
+margin-top:20px;
+}
+
+.btn-siguiente{
+background:linear-gradient(180deg,#ff72b7,#ef4b9b);
+box-shadow:0 8px 20px rgba(239,75,155,.30);
+}
+
+.btn-siguiente:disabled{
+opacity:.45;
+cursor:not-allowed;
+box-shadow:none;
+}
+
+.btn-grande:active:not(:disabled){ transform:scale(.97); }
+
+.btn-secundario{
+border:2px solid #ef4b9b;
+background:white;
+color:#ef4b9b;
+border-radius:18px;
+padding:clamp(14px,4.5vw,18px);
+font-size:clamp(15px,4.2vw,18px);
+font-weight:700;
+cursor:pointer;
+flex:1;
+transition:.18s;
+}
+
+.btn-secundario:active{ transform:scale(.97); }
+
+.btn-descargar-evaluacion{
+display:block;
+width:100%;
+margin-top:16px;
+}
+
+.nav-botones{
+display:flex;
+gap:12px;
+margin-top:20px;
+}
+
+.nav-botones .btn-siguiente{
+flex:1.4;
+margin-top:0;
+}
+
+/*=====================================
+PERFIL DE LA ALUMNA
+=====================================*/
+
+.foto-perfil{
+width:140px;
+height:140px;
+border-radius:50%;
+object-fit:cover;
+margin:0 auto 8px;
+display:block;
+border:4px solid white;
+box-shadow:0 10px 25px rgba(239,75,155,.30);
+}
+
+.bloque-foto-perfil{
+display:flex;
+justify-content:center;
+margin-bottom:8px;
+}
+
+.btn-editar-foto-perfil{
+background:none;
+border:none;
+color:#ef4b9b;
+font-weight:700;
+font-size:clamp(12px,3.3vw,14px);
+text-decoration:underline;
+cursor:pointer;
+white-space:nowrap;
+padding:4px;
+}
+
+.perfil-nombre{
+font-size:clamp(20px,5.5vw,26px);
+font-weight:800;
+color:#ef4b9b;
+margin-bottom:18px;
+}
+
+/*=====================================
+SALUDO SEMANAL + RACHA DE ASISTENCIA (estilo Duolingo)
+=====================================*/
+
+.bloque-saludo-semanal{
+background:linear-gradient(135deg,#fff0f6,#fff8f0);
+border:2px solid #ffd8ea;
+border-radius:20px;
+padding:clamp(14px,4vw,18px);
+margin-bottom:18px;
+box-shadow:0 10px 26px rgba(239,75,155,.14);
+}
+
+.texto-saludo-semanal{
+font-size:clamp(14.5px,4vw,16.5px);
+font-weight:700;
+color:#a15277;
+margin:0;
+line-height:1.4;
+}
+
+.bloque-racha{
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+gap:4px;
+background:linear-gradient(135deg,#fff4e8,#fff0f6);
+border:2px solid #ffdfb0;
+border-radius:20px;
+padding:clamp(14px,4vw,18px);
+margin-bottom:18px;
+box-shadow:0 10px 26px rgba(255,159,28,.16);
+}
+
+.racha-numero-fila{
+display:flex;
+align-items:center;
+justify-content:center;
+gap:8px;
+}
+
+.racha-fuego{
+font-size:clamp(26px,7vw,34px);
+line-height:1;
+}
+
+.racha-numero{
+font-size:clamp(30px,8vw,40px);
+font-weight:900;
+color:#ef4b9b;
+line-height:1;
+}
+
+.racha-explicacion{
+font-size:clamp(12px,3.3vw,13.5px);
+font-weight:700;
+color:#a15277;
+text-align:center;
+margin:0;
+}
+
+/*=====================================
+RECONOCIMIENTOS DE MAESTRA A ALUMNA
+(pantalla "Mis reconocimientos", agrupada por año y mes)
+=====================================*/
+
+.reconocimientos-anio-titulo{
+font-size:clamp(16px,4.3vw,18px);
+font-weight:900;
+color:#ef4b9b;
+margin:18px 0 10px;
+text-align:left;
+}
+
+.reconocimientos-anio-titulo:first-child{
+margin-top:0;
+}
+
+.reconocimientos-mes-titulo{
+font-size:clamp(12.5px,3.5vw,14px);
+font-weight:800;
+color:#8a63e8;
+margin:12px 0 8px;
+text-align:left;
+text-transform:capitalize;
+}
+
+.lista-reconocimientos{
+display:flex;
+flex-direction:column;
+gap:10px;
+}
+
+.tarjeta-reconocimiento{
+background:#faf7ff;
+border:1px solid #e6d9ff;
+border-radius:14px;
+padding:12px 14px;
+text-align:left;
+}
+
+.tarjeta-reconocimiento-cabecera{
+display:flex;
+justify-content:space-between;
+align-items:baseline;
+gap:8px;
+margin-bottom:4px;
+}
+
+.tarjeta-reconocimiento-maestra{
+font-weight:700;
+font-size:13.5px;
+color:#6b4fa0;
+}
+
+.tarjeta-reconocimiento-fecha{
+font-size:11px;
+font-weight:600;
+color:#9a8bc2;
+white-space:nowrap;
+}
+
+.tarjeta-reconocimiento-mensaje{
+font-size:13.5px;
+color:#444;
+margin:0;
+white-space:pre-line;
+overflow-wrap:anywhere;
+}
+
+.tarjeta-reconocimiento-grupo{
+font-size:11px;
+font-weight:600;
+color:#a889e8;
+margin-top:4px;
+}
+
+/*=====================================
+PERFIL FAMILIAR (hermanas en el mismo dispositivo)
+=====================================*/
+
+.bloque-familia{
+margin-bottom:18px;
+}
+
+.chips-familia{
+display:flex;
+flex-wrap:wrap;
+gap:8px;
+justify-content:center;
+margin-bottom:8px;
+}
+
+.chip-familia{
+display:flex;
+align-items:center;
+gap:6px;
+border:2px solid #ffd8ea;
+background:white;
+color:#a15277;
+border-radius:999px;
+padding:8px 14px;
+font-size:clamp(12.5px,3.3vw,14px);
+font-weight:700;
+font-family:inherit;
+cursor:pointer;
+transition:.18s;
+}
+
+.chip-familia:hover{
+border-color:#ef4b9b;
+}
+
+.chip-familia.activa{
+background:linear-gradient(180deg,#ff72b7,#ef4b9b);
+border-color:transparent;
+color:white;
+box-shadow:0 6px 14px rgba(239,75,155,.30);
+}
+
+.chip-familia .quitar-chip{
+font-size:14px;
+line-height:1;
+opacity:.7;
+padding:0 2px;
+}
+
+.chip-familia .quitar-chip:hover{
+opacity:1;
+}
+
+.chip-familia-guardada{
+display:block;
+margin:0 auto 14px;
+background:linear-gradient(180deg,#ff72b7,#ef4b9b);
+border-color:transparent;
+color:white;
+box-shadow:0 6px 14px rgba(239,75,155,.30);
+}
+
+.aviso-familia{
+font-size:clamp(12px,3.3vw,13.5px);
+font-weight:600;
+color:#a15277;
+background:#fff0f6;
+border-radius:12px;
+padding:10px 12px;
+margin-bottom:10px;
+}
+
+.perfil-lista{
+display:flex;
+flex-direction:column;
+gap:10px;
+text-align:left;
+}
+
+/* El botón de historial de mensualidades se reubica aquí adentro,
+   justo debajo del cumpleaños; le quitamos su margen superior propio
+   para que respete el mismo espaciado parejo (gap) que las demás
+   filas del perfil. */
+.perfil-lista > #btnHistorialPagos{
+margin-top:0;
+}
+
+.perfil-fila{
+border:2px solid #ffe3f0;
+border-radius:16px;
+padding:clamp(12px,3.5vw,16px);
+background:rgba(255,255,255,.5);
+}
+
+.perfil-etiqueta{
+font-size:clamp(12.5px,3.5vw,14px);
+font-weight:700;
+color:#ef4b9b;
+margin-bottom:4px;
+}
+
+.perfil-valor{
+font-size:clamp(14px,4vw,16px);
+font-weight:600;
+color:#555;
+white-space:pre-wrap;
+}
+
+#btnObjetivosMensuales{
+margin-top:14px;
+margin-bottom:0;
+}
+
+.panel-objetivos-mensuales{
+display:flex;
+flex-direction:column;
+gap:10px;
+margin-top:10px;
+margin-bottom:14px;
+}
+
+.tarjeta-objetivo-mensual-portal{
+border:2px solid #ffd88a;
+border-radius:16px;
+padding:clamp(12px,3.5vw,16px);
+background:#fffaf0;
+}
+
+.objetivo-mensual-portal-titulo{
+font-size:clamp(12.5px,3.5vw,14px);
+font-weight:800;
+color:#c98a2e;
+margin-bottom:4px;
+}
+
+.objetivo-mensual-portal-texto{
+font-size:clamp(13.5px,3.8vw,15.5px);
+font-weight:600;
+color:#555;
+white-space:pre-wrap;
+line-height:1.4;
+}
+
+#btnVideosClase{
+margin-top:10px;
+margin-bottom:0;
+}
+
+/* Más espacio antes de "Audios de mis clases" — sin esto, cuando el
+   panel de Videos está cerrado (su estado normal), los dos botones
+   quedaban pegados uno contra el otro. */
+#btnAudiosClase{
+margin-top:18px;
+margin-bottom:0;
+}
+
+.panel-videos-clase{
+display:flex;
+flex-direction:column;
+gap:14px;
+margin-top:10px;
+margin-bottom:14px;
+}
+
+.videos-clase-grupo-titulo{
+font-size:clamp(12.5px,3.5vw,14px);
+font-weight:800;
+color:#8a63e8;
+margin-bottom:8px;
+}
+
+.videos-clase-grupo-lista{
+display:flex;
+flex-direction:column;
+gap:8px;
+}
+
+.video-portal-fila{
+display:flex;
+align-items:center;
+justify-content:space-between;
+flex-wrap:wrap;
+gap:8px;
+border:2px solid #e6d9ff;
+border-radius:14px;
+padding:10px 12px;
+background:#faf7ff;
+}
+
+.video-portal-fila-info{
+font-size:clamp(12px,3.4vw,13.5px);
+font-weight:700;
+color:#6b4fa0;
+}
+
+.video-portal-fila-botones{
+display:flex;
+gap:6px;
+}
+
+.video-portal-fila-botones a{
+border:none;
+border-radius:10px;
+padding:6px 10px;
+font-size:clamp(11.5px,3.1vw,13px);
+font-weight:700;
+cursor:pointer;
+text-decoration:none;
+}
+
+.video-portal-boton-ver{
+background:#8a63e8;
+color:white;
+}
+
+.video-portal-boton-descargar{
+background:#e6d9ff;
+color:#6b4fa0;
+}
+
+/*=====================================
+CUMPLEAÑOS EDITABLE
+=====================================*/
+
+.cumple-fila-valor{
+display:flex;
+flex-direction:column;
+align-items:flex-start;
+gap:6px;
+}
+
+.btn-editar-cumple{
+background:none;
+border:none;
+color:#ef4b9b;
+font-weight:700;
+font-size:clamp(12px,3.3vw,14px);
+text-decoration:underline;
+cursor:pointer;
+white-space:nowrap;
+padding:0;
+}
+
+.cumple-edicion{
+margin-top:12px;
+display:flex;
+flex-direction:column;
+gap:8px;
+}
+
+.input-cumple{
+width:100%;
+border:2px solid #ffd8ea;
+border-radius:12px;
+padding:clamp(10px,3vw,12px);
+font-size:clamp(14px,4vw,16px);
+font-family:inherit;
+color:#555;
+background:white;
+outline:none;
+}
+
+.input-cumple:focus{
+border-color:#ef4b9b;
+box-shadow:0 0 0 3px rgba(239,75,155,.15);
+outline:2px solid #ef4b9b;
+outline-offset:2px;
+}
+
+.cumple-botones{
+display:flex;
+gap:8px;
+}
+
+.cumple-botones .btn-secundario{
+padding:clamp(10px,3vw,12px);
+font-size:clamp(13px,3.6vw,15px);
+}
+
+.btn-cancelar-cumple{
+flex:1;
+border:2px solid #e0e0e0;
+background:white;
+color:#888;
+border-radius:14px;
+padding:clamp(10px,3vw,12px);
+font-size:clamp(13px,3.6vw,15px);
+font-weight:700;
+cursor:pointer;
+}
+
+/*=====================================
+BADGES DE ESTADO (PAGADO / PENDIENTE / etc.)
+=====================================*/
+
+.badge-estado{
+display:inline-block;
+padding:4px 12px;
+border-radius:99px;
+font-size:clamp(12px,3.3vw,14px);
+font-weight:700;
+}
+
+.badge-pagado{ background:rgba(46,182,125,.15); color:#1f9d63; }
+.badge-pendiente{ background:rgba(255,159,28,.15); color:#c97800; }
+.badge-malo{ background:rgba(224,36,94,.12); color:#e0245e; }
+.badge-neutro{ background:rgba(120,120,120,.12); color:#666; }
+
+/*=====================================
+SECCIÓN DE PAGO
+=====================================*/
+
+.seccion-pago{
+text-align:left;
+border:2px solid #ffe3f0;
+border-radius:18px;
+padding:clamp(14px,4vw,18px);
+margin-top:14px;
+background:rgba(255,255,255,.5);
+}
+
+.pago-titulo{
+font-size:clamp(15px,4.2vw,17px);
+font-weight:800;
+color:#ef4b9b;
+margin-bottom:10px;
+}
+
+.pago-fila{
+display:flex;
+align-items:center;
+justify-content:space-between;
+margin-bottom:8px;
+}
+
+.pago-monto{
+font-size:clamp(14px,4vw,16px);
+font-weight:700;
+color:#555;
+margin-bottom:6px;
+}
+
+.btn-link-pago{
+text-decoration:none;
+display:block;
+text-align:center;
+}
+
+.btn-subir-archivo{
+text-align:center;
+cursor:pointer;
+margin-top:8px;
+}
+
+.comprobante-ok{
+margin-top:10px;
+font-weight:700;
+color:#1f9d63;
+font-size:clamp(13px,3.6vw,15px);
+}
+
+/*=====================================
+PAGOS ESPECIALES (trajes / competencias)
+=====================================*/
+
+.lista-pagos-especiales{
+display:flex;
+flex-direction:column;
+gap:10px;
+}
+
+.pago-especial-card{
+border:2px solid #ffe3f0;
+border-radius:14px;
+padding:clamp(12px,3.5vw,14px);
+background:white;
+}
+
+.pago-especial-titulo{
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:8px;
+margin-bottom:8px;
+}
+
+.pago-especial-tipo{
+font-size:clamp(14px,4vw,16px);
+font-weight:700;
+color:#555;
+}
+
+.pago-especial-fila{
+display:flex;
+align-items:center;
+justify-content:space-between;
+font-size:clamp(13px,3.6vw,15px);
+color:#666;
+margin-bottom:4px;
+}
+
+.pago-especial-fila span:last-child{
+font-weight:700;
+color:#444;
+}
+
+.pago-especial-limite{
+font-size:clamp(12px,3.3vw,13.5px);
+color:#c97800;
+font-weight:600;
+margin-top:4px;
+}
+
+.pago-especial-abono{
+margin-top:10px;
+padding-top:10px;
+border-top:1px dashed #ffe3f0;
+display:flex;
+flex-direction:column;
+gap:6px;
+}
+
+.pago-especial-label-monto{
+font-size:clamp(12px,3.3vw,13.5px);
+font-weight:700;
+color:#a15277;
+}
+
+.pago-especial-input-monto{
+border:2px solid #ffd8ea;
+border-radius:12px;
+padding:clamp(9px,2.8vw,11px);
+font-size:clamp(14px,3.8vw,15px);
+font-family:inherit;
+color:#555;
+background:white;
+outline:none;
+width:100%;
+box-sizing:border-box;
+transition:.18s;
+}
+
+.pago-especial-input-monto:focus{
+border-color:#ef4b9b;
+box-shadow:0 0 0 3px rgba(239,75,155,.15);
+outline:2px solid #ef4b9b;
+outline-offset:2px;
+}
+
+/*=====================================
+EVALUACIONES
+=====================================*/
+
+.lista-evaluaciones{
+display:flex;
+flex-direction:column;
+gap:14px;
+text-align:left;
+margin-top:6px;
+margin-bottom:10px;
+}
+
+.evaluacion-card{
+border:2px solid #ffe3f0;
+border-radius:18px;
+padding:clamp(14px,4vw,18px);
+background:rgba(255,255,255,.6);
+}
+
+.evaluacion-header{
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:10px;
+margin-bottom:6px;
+}
+
+.evaluacion-titulo{
+font-size:clamp(15px,4.3vw,18px);
+font-weight:800;
+color:#ef4b9b;
+}
+
+.evaluacion-subtitulo{
+font-size:clamp(12px,3.4vw,14px);
+color:#888;
+font-weight:600;
+margin-bottom:10px;
+}
+
+.nota-final-badge{
+display:inline-block;
+padding:5px 14px;
+border-radius:99px;
+font-size:clamp(13px,3.6vw,15px);
+font-weight:800;
+background:rgba(239,75,155,.14);
+color:#ef4b9b;
+white-space:nowrap;
+}
+
+.grupo-evaluacion{
+margin-top:10px;
+}
+
+.grupo-evaluacion-titulo{
+font-size:clamp(13px,3.6vw,15px);
+font-weight:800;
+color:#777;
+margin-bottom:6px;
+}
+
+.rating-fila{
+display:flex;
+align-items:center;
+justify-content:space-between;
+padding:4px 0;
+font-size:clamp(13px,3.6vw,15px);
+}
+
+.rating-label{
+color:#555;
+font-weight:600;
+}
+
+.rating-estrellas{
+color:#ffb400;
+letter-spacing:2px;
+font-size:clamp(13px,3.8vw,16px);
+}
+
+.rating-valor-grupo{
+display:flex;
+align-items:center;
+gap:8px;
+}
+
+.rating-progreso{
+font-size:clamp(11px,3vw,12.5px);
+font-weight:800;
+padding:2px 7px;
+border-radius:8px;
+white-space:nowrap;
+}
+
+.progreso-sube{
+color:#1f9d63;
+background:#e8f9ef;
+}
+
+.progreso-baja{
+color:#e0245e;
+background:#fde8ee;
+}
+
+.progreso-igual{
+color:#999;
+background:#f2f2f2;
+}
+
+.evaluacion-comentario{
+margin-top:10px;
+}
+
+.evaluacion-comentario-titulo{
+font-size:clamp(12.5px,3.5vw,14px);
+font-weight:700;
+color:#ef4b9b;
+margin-bottom:3px;
+}
+
+.evaluacion-comentario-texto{
+font-size:clamp(13.5px,3.8vw,15.5px);
+color:#555;
+white-space:pre-wrap;
+}
+
+.mensaje-vacio{
+font-size:clamp(14px,4vw,16px);
+color:#888;
+font-weight:600;
+padding:20px 0;
+text-align:center;
+}
+
+/*=====================================
+RECUPERAR / CAMBIAR CLAVE
+=====================================*/
+
+.btn-enlace{
+display:block;
+width:100%;
+margin-top:14px;
+background:none;
+border:none;
+color:#ef4b9b;
+font-weight:700;
+font-size:clamp(13px,3.6vw,15px);
+text-decoration:underline;
+cursor:pointer;
+}
+
+.mensaje-recuperar{
+margin-top:10px;
+color:#1f9d63;
+font-weight:700;
+font-size:clamp(13px,3.6vw,15px);
+}
+
+.recuperar-opciones{
+display:flex;
+gap:10px;
+margin-top:10px;
+}
+
+#bloqueRecuperarCorreo{
+margin-top:12px;
+display:flex;
+flex-direction:column;
+gap:10px;
+}
+
+.input-clave-chica{
+width:100%;
+border:2px solid #ffd8ea;
+border-radius:14px;
+padding:clamp(11px,3.2vw,14px);
+font-size:clamp(14px,4vw,16px);
+font-family:inherit;
+color:#555;
+background:white;
+outline:none;
+transition:.18s;
+margin-bottom:10px;
+}
+
+.input-clave-chica:focus{
+border-color:#ef4b9b;
+box-shadow:0 0 0 3px rgba(239,75,155,.15);
+outline:2px solid #ef4b9b;
+outline-offset:2px;
+}
+
+.btn-ancho{
+width:100%;
+margin-top:0;
+}
+
+.mensaje-clave-ok{
+margin-top:10px;
+font-weight:700;
+color:#1f9d63;
+font-size:clamp(13px,3.6vw,15px);
+}
+
+/*=====================================
+HISTORIAL DE MENSUALIDADES
+=====================================*/
+
+.lista-historial-pagos{
+display:flex;
+flex-direction:column;
+gap:10px;
+text-align:left;
+margin-top:6px;
+margin-bottom:10px;
+}
+
+.historial-card{
+border:2px solid #ffe3f0;
+border-radius:14px;
+padding:clamp(12px,3.5vw,14px);
+background:white;
+}
+
+.historial-fila-superior{
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:8px;
+}
+
+.historial-mes{
+font-size:clamp(14px,4vw,16px);
+font-weight:700;
+color:#555;
+}
+
+.historial-cuerpo{
+display:flex;
+flex-direction:column;
+align-items:stretch;
+gap:10px;
+margin-top:10px;
+}
+
+.historial-monto{
+font-size:clamp(13px,3.6vw,15px);
+color:#666;
+font-weight:600;
+}
+
+.btn-link-pago-chico,
+.btn-generar-chico,
+.btn-subir-archivo-historial{
+display:block;
+width:100%;
+text-align:center;
+text-decoration:none;
+padding:clamp(10px,3vw,12px);
+font-size:clamp(13px,3.6vw,15px);
+cursor:pointer;
+box-sizing:border-box;
+}
+
+.historial-cuerpo .comprobante-ok{
+margin:0;
+}
+
+/*=====================================
+CHAT CON LAS MAESTRAS
+=====================================*/
+
+.chat-mensajes{
+display:flex;
+flex-direction:column;
+gap:10px;
+max-height:50vh;
+min-height:200px;
+overflow-y:auto;
+padding:10px 4px;
+margin-bottom:10px;
+border-radius:16px;
+background:rgba(255,216,234,.25);
+}
+
+.chat-vacio{
+color:#999;
+font-size:clamp(13px,3.5vw,15px);
+font-weight:600;
+text-align:center;
+padding:18px 8px;
+margin:auto;
+}
+
+.chat-fila{
+display:flex;
+width:100%;
+}
+
+.chat-fila-familia{
+justify-content:flex-end;
+}
+
+.chat-fila-maestra{
+justify-content:flex-start;
+}
+
+.chat-burbuja{
+max-width:78%;
+border-radius:16px;
+padding:8px 12px;
+box-shadow:0 4px 10px rgba(0,0,0,.06);
+}
+
+.chat-burbuja-familia{
+background:#ef4b9b;
+color:white;
+border-bottom-right-radius:4px;
+}
+
+.chat-burbuja-maestra{
+background:white;
+color:#444;
+border:1px solid #ffe3f0;
+border-bottom-left-radius:4px;
+}
+
+.chat-autor{
+font-size:clamp(11px,3vw,12px);
+font-weight:800;
+opacity:.75;
+margin-bottom:2px;
+}
+
+.chat-texto{
+font-size:clamp(14px,3.8vw,15px);
+font-weight:600;
+line-height:1.35;
+white-space:pre-wrap;
+word-break:break-word;
+}
+
+.chat-hora{
+font-size:10px;
+font-weight:600;
+opacity:.65;
+text-align:right;
+margin-top:4px;
+}
+
+.chat-caja{
+display:flex;
+align-items:flex-end;
+gap:8px;
+margin-bottom:12px;
+}
+
+.chat-input{
+flex:1;
+resize:none;
+max-height:100px;
+border:2px solid #ffd8ea;
+border-radius:14px;
+padding:clamp(10px,3vw,12px);
+font-size:clamp(14px,3.8vw,15px);
+font-family:inherit;
+color:#555;
+outline:none;
+transition:.18s;
+}
+
+.chat-input:focus{
+border-color:#ef4b9b;
+box-shadow:0 0 0 3px rgba(239,75,155,.15);
+outline:2px solid #ef4b9b;
+outline-offset:2px;
+}
+
+.chat-btn-enviar{
+flex-shrink:0;
+width:46px;
+height:46px;
+border:none;
+border-radius:50%;
+background:linear-gradient(180deg,#ff72b7,#ef4b9b);
+color:white;
+font-size:18px;
+cursor:pointer;
+box-shadow:0 6px 14px rgba(239,75,155,.30);
+transition:.15s;
+}
+
+.chat-btn-enviar:active{
+transform:scale(.94);
+}
+
+/*=====================================
+RESPONSIVE
+=====================================*/
+
+@media(max-width:360px){
+.container{ width:96%; margin:10px auto; }
+}
+
+@media(max-height:640px){
+.container{ margin:8px auto; padding:clamp(14px,4vw,22px); }
+.logo{ max-width:150px; }
+}
+
+@media(min-width:900px){
+.container{ max-width:600px; }
+}
+
+/* Más espacio antes de "Código de recogida" — sin esto, cuando el
+   objetivo mensual está oculto (su estado normal si no hay uno cargado
+   ese mes), este botón quedaba pegado contra la última fila del
+   perfil (ej. "Participación show"). */
+#btnCodigoRecogida{
+margin-top:18px;
+margin-bottom:0;
+}
+
+/* Autorización temporal de retiro, visible solo dentro del perfil ya autenticado. */
+.bloque-codigo-recogida{
+margin-top:20px;
+padding:16px;
+border:2px solid #ffd3e7;
+border-radius:16px;
+background:#fff7fb;
+}
+.bloque-codigo-recogida p{ margin:0 0 12px; color:#644b58; line-height:1.45; }
+/* Separación entre el botón de la foto y "Generar código de recogida" —
+   sin esto quedaban pegados, ninguno de los dos tenía margen inferior. */
+.foto-recogida-fila{ margin-bottom:18px; }
+.btn-codigo-recogida{
+width:100%; border:0; border-radius:12px; padding:12px; color:#fff;
+background:linear-gradient(180deg,#ff72b7,#ef4b9b); font:700 15px inherit; cursor:pointer;
+}
+.btn-codigo-recogida:disabled{ opacity:.65; cursor:wait; }
+.resultado-codigo-recogida{
+margin-top:12px !important; padding:10px; text-align:center; border-radius:10px;
+background:#fff; color:#a51d5d !important; font-weight:800;
+}
+.resultado-codigo-recogida.error{ color:#b42318 !important; }
+.foto-recogida-nombre-archivo{ display:block; margin-top:6px; font-size:13px; color:#644b58; }
+.historial-recogida-titulo{
+margin:16px 0 8px !important; font-weight:800; color:#a51d5d; font-size:14px;
+}
+.historial-recogida-vacio{ margin:0 !important; font-size:13px; color:#8a7482; }
+.historial-recogida-lista{ display:flex; flex-direction:column; gap:6px; }
+.historial-recogida-fila{
+padding:8px 10px; border-radius:10px; background:#fff; font-size:13px; color:#644b58;
+}
+
+/*=====================================
+EVALUAR A MIS MAESTRAS
+=====================================*/
+
+.eval-pregunta{
+margin-bottom:18px;
+}
+
+.eval-titulo{
+font-size:clamp(15px,4vw,17px);
+font-weight:800;
+color:#ef4b9b;
+}
+
+.eval-ayuda{
+font-size:clamp(12px,3.3vw,14px);
+color:#999;
+font-weight:600;
+margin-bottom:8px;
+}
+
+.eval-caritas{
+display:flex;
+gap:8px;
+}
+
+.eval-carita{
+flex:1;
+display:flex;
+flex-direction:column;
+align-items:center;
+gap:2px;
+border:2px solid #ffe3f0;
+border-radius:14px;
+padding:10px 4px;
+background:white;
+font-family:inherit;
+font-size:clamp(12px,3.3vw,14px);
+font-weight:700;
+color:#777;
+cursor:pointer;
+transition:.15s;
+}
+
+.eval-carita-emoji{
+font-size:clamp(26px,8vw,34px);
+line-height:1.1;
+}
+
+.eval-carita:active{ transform:scale(.96); }
+
+.eval-carita.activo{
+border-color:#ef4b9b;
+background:rgba(239,75,155,.10);
+color:#ef4b9b;
+}
+
+.eval-estrellas{
+display:flex;
+gap:6px;
+justify-content:center;
+margin-top:6px;
+}
+
+.eval-estrella{
+border:none;
+background:none;
+font-size:clamp(34px,10vw,44px);
+line-height:1;
+color:#ffd8ea;
+cursor:pointer;
+transition:.15s;
+}
+
+.eval-estrella.activo{ color:#f5b301; }
+
+.eval-comentario{
+width:100%;
+margin-top:6px;
+}
+
+/* Audios de mis clases: agrupados por mes. El mes actual abierto y los
+   anteriores colapsados (<details>), se abren con un toque. */
+.audios-mes{
+margin-bottom:8px;
+}
+.audios-mes-titulo{
+cursor:pointer;
+list-style:none;
+padding:8px 12px;
+border-radius:12px;
+background:#fff0f7;
+color:#ef4b9b;
+border:2px solid #ffd1e6;
+font-weight:700;
+font-size:clamp(12.5px,3.5vw,14px);
+}
+.audios-mes-titulo::-webkit-details-marker{ display:none; }
+.audios-mes-titulo::after{ content:"▾"; float:right; transition:transform .2s; }
+.audios-mes:not([open]) .audios-mes-titulo::after{ transform:rotate(-90deg); }
+.audios-mes[open] .audios-mes-titulo{ margin-bottom:8px; }
+/* Botones de cada audio y título del mes con alto mínimo de 44 px,
+   para tocarlos fácil con el dedo en el teléfono. */
+.audios-mes-titulo{ min-height:44px; display:flex; align-items:center; justify-content:center; gap:6px; }
+.audios-mes-titulo::after{ margin-left:auto; }
+.audios-mes .video-portal-boton-ver,
+.audios-mes .video-portal-boton-descargar{
+min-height:44px;
+display:inline-flex;
+align-items:center;
+padding-left:14px;
+padding-right:14px;
+}
+
+/*=====================================
+ESTADO DEL TRAJE ("👗 Mi traje para el show")
+Línea de progreso vertical (se lee mejor en celular que una horizontal
+apretada). Hecho = rosa con ✓ y fecha; actual = punto que late;
+pendiente = gris; saltado (quedó atrás sin marcar) = gris clarito.
+=====================================*/
+
+.bloque-traje-show{
+display:flex;
+flex-direction:column;
+gap:12px;
+margin-bottom:18px;
+}
+
+.traje-show{
+text-align:left;
+background:linear-gradient(160deg,#fff 0%,#fff0f7 100%);
+border:2px solid #ffd1e6;
+border-radius:20px;
+padding:clamp(14px,4vw,18px);
+box-shadow:0 10px 26px rgba(239,75,155,.14);
+}
+
+.traje-show-titulo{
+margin:0;
+font-size:12px;
+font-weight:800;
+letter-spacing:.05em;
+text-transform:uppercase;
+color:#ef4b9b;
+}
+
+.traje-show-baile{
+margin:2px 0 14px;
+font-size:clamp(17px,4.8vw,20px);
+font-weight:800;
+color:#444;
+overflow-wrap:anywhere;
+}
+
+.traje-linea{
+list-style:none;
+margin:0;
+padding:0;
+}
+
+.traje-paso{
+position:relative;
+display:flex;
+align-items:flex-start;
+gap:12px;
+padding-bottom:16px;
+}
+
+.traje-paso:last-child{ padding-bottom:0; }
+
+/* La rayita que une un punto con el siguiente. */
+.traje-paso:not(:last-child)::before{
+content:"";
+position:absolute;
+left:13px;
+top:28px;
+bottom:0;
+width:2px;
+background:#e6e6e6;
+}
+
+.traje-paso-hecho:not(:last-child)::before{ background:#ff9ccc; }
+
+.traje-punto{
+flex-shrink:0;
+display:flex;
+align-items:center;
+justify-content:center;
+width:28px;
+height:28px;
+border-radius:50%;
+border:2px solid #d9d9d9;
+background:white;
+color:white;
+font-size:14px;
+font-weight:800;
+box-sizing:border-box;
+}
+
+.traje-paso-texto{
+display:flex;
+flex-direction:column;
+gap:1px;
+min-width:0;
+padding-top:3px;
+}
+
+.traje-paso-nombre{
+font-size:15px;
+font-weight:700;
+color:#9a9a9a;
+}
+
+.traje-paso-fecha{
+font-size:12.5px;
+font-weight:600;
+color:#d63384;
+}
+
+.traje-paso-hecho .traje-punto{
+background:linear-gradient(180deg,#ff72b7,#ef4b9b);
+border-color:#ef4b9b;
+}
+.traje-paso-hecho .traje-paso-nombre{ color:#444; }
+
+.traje-paso-actual .traje-punto{
+border-color:#ef4b9b;
+border-width:3px;
+background:#fff0f7;
+animation:traje-latido 1.8s ease-in-out infinite;
+}
+.traje-paso-actual .traje-punto::after{
+content:"";
+width:10px;
+height:10px;
+border-radius:50%;
+background:#ef4b9b;
+}
+.traje-paso-actual .traje-paso-nombre{ color:#ef4b9b; font-weight:800; }
+.traje-paso-actual .traje-paso-fecha{
+align-self:flex-start;
+margin-top:3px;
+padding:2px 9px;
+border-radius:999px;
+background:#ffe3f0;
+font-size:11.5px;
+font-weight:800;
+}
+
+.traje-paso-saltado .traje-punto{ border-color:#ececec; background:#f7f7f7; }
+.traje-paso-saltado .traje-paso-nombre{ color:#c4c4c4; }
+
+@keyframes traje-latido{
+0%,100%{ box-shadow:0 0 0 0 rgba(239,75,155,.35); }
+50%{ box-shadow:0 0 0 7px rgba(239,75,155,0); }
+}
+
+@media (prefers-reduced-motion: reduce){
+.traje-paso-actual .traje-punto{ animation:none; }
+}
+
+/* ---------- Reacciones a los reconocimientos (2026-10-14) ---------- */
+/* Las 5 en una sola fila, aun en celulares de 320 px. */
+.reacciones-reconocimiento{
+  display:flex;
+  gap:clamp(3px,1.2vw,6px);
+  margin-top:10px;
+}
+.reaccion-btn{
+  flex:0 1 auto;
+  min-width:0;
+  border:2px solid #ffd8ea;
+  background:white;
+  border-radius:999px;
+  font-size:clamp(17px,5vw,20px);
+  line-height:1;
+  padding:6px clamp(6px,2.2vw,10px);
+  cursor:pointer;
+  transition:transform .12s, background .12s, border-color .12s;
+  -webkit-tap-highlight-color:transparent;
+}
+.reaccion-btn:active{ transform:scale(.9); }
+.reaccion-btn.elegida{
+  background:#ffe4f1;
+  border-color:#ef4b9b;
+  box-shadow:0 4px 12px rgba(239,75,155,.3);
+  transform:scale(1.08);
+}
+.reaccion-btn.rebote{ animation:reboteReaccion .45s ease-out; }
+@keyframes reboteReaccion{
+  0%{ transform:scale(1); }
+  35%{ transform:scale(1.45) rotate(-8deg); }
+  65%{ transform:scale(.92) rotate(4deg); }
+  100%{ transform:scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce){ .reaccion-btn.rebote{ animation:none; } }
+
+
+/* ---------- Foto del show ---------- */
+.bloque-foto-show{ display:flex; flex-direction:column; gap:14px; margin-bottom:16px; text-align:left; }
+.tarjeta-foto-show{ display:flex; flex-direction:column; gap:10px; align-items:center; background:#fff; border-radius:16px; padding:14px; box-shadow:0 2px 10px rgba(0,0,0,.06); }
+.tarjeta-foto-show img{ width:100%; max-width:280px; border-radius:14px; display:block; }
+.tarjeta-foto-titulo{ margin:0; font-weight:700; text-align:center; }
+.acciones-foto-show{ display:flex; flex-direction:column; gap:8px; width:100%; }
+.btn-secundario-foto{ width:100%; border:2px solid #ef4b9b; border-radius:999px; padding:10px 14px; background:#fff; color:#ef4b9b; font:inherit; font-weight:700; cursor:pointer; }
+.btn-secundario-foto:disabled{ opacity:.6; }
+.mensaje-foto-show{ margin:0 0 10px; color:#c2410c; font-weight:600; }
+
+/* "Con marco" de la foto del show: el mismo editor que el mapa (show/marcos.js),
+   con sus colores de noche y oro. */
+.marco-show-capa{ position:fixed; inset:0; z-index:350; background:rgba(10,11,31,.9); overflow-y:auto; overscroll-behavior:contain; padding:16px; display:flex; justify-content:center; align-items:flex-start; }
+.marco-show-capa[hidden]{ display:none; }
+body.marco-show-abierto{ overflow:hidden; }
+.marco-show-caja{ width:100%; max-width:440px; background:#171a42; color:#f6ecd6; border:1px solid rgba(243,210,122,.35); border-radius:20px; padding:16px; box-sizing:border-box; }
+.marco-show-caja h2{ margin:0 0 10px; text-align:center; color:#f3d27a; font-size:20px; }
+.marco-show-formatos{ display:flex; gap:8px; margin:0 0 12px; }
+.marco-show-formatos button{ flex:1; border:1px solid rgba(243,210,122,.35); background:rgba(255,255,255,.06); color:#f6ecd6; border-radius:999px; padding:8px 10px; font:inherit; font-weight:700; font-size:13px; cursor:pointer; }
+.marco-show-formatos button.activo{ background:linear-gradient(90deg,#c79a2e,#f3d27a); color:#241a05; border-color:transparent; }
+.marco-show-visor{ position:relative; display:flex; justify-content:center; }
+.marco-show-lienzo{ display:block; width:auto; max-width:100%; max-height:min(52vh,560px); border-radius:14px; background:#000; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; }
+.marco-show-flecha{ position:absolute; top:50%; transform:translateY(-50%); width:38px; height:38px; border-radius:50%; border:1px solid rgba(243,210,122,.5); background:rgba(10,11,31,.72); color:#f3d27a; font-size:26px; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0 0 3px; }
+.marco-show-flecha.anterior{ left:4px; }
+.marco-show-flecha.siguiente{ right:4px; }
+.marco-show-nombre{ text-align:center; margin:8px 0 6px; font-weight:700; letter-spacing:.04em; color:#f3d27a; }
+.marco-show-miniaturas{ display:flex; gap:10px; justify-content:center; margin-bottom:10px; }
+.marco-show-miniaturas button{ padding:0; border:2px solid transparent; border-radius:10px; background:none; cursor:pointer; line-height:0; opacity:.7; }
+.marco-show-miniaturas button.activo{ border-color:#f3d27a; opacity:1; }
+.marco-show-miniaturas canvas{ height:60px; width:auto; border-radius:8px; }
+.marco-show-zoom{ display:flex; align-items:center; gap:8px; margin:0 4px 4px; }
+.marco-show-zoom input{ flex:1; accent-color:#f3d27a; }
+.marco-show-ayuda{ font-size:12px; opacity:.8; text-align:center; margin:0 0 8px; }
+.marco-show-acciones{ position:sticky; bottom:-16px; display:flex; flex-direction:column; gap:8px; margin:0 -16px -16px; padding:10px 16px 16px; background:linear-gradient(180deg,rgba(23,26,66,.85),#171a42 30%); border-radius:0 0 20px 20px; }
+.marco-show-acciones .btn-grande{ margin:0; }
+
+/* Traje entregado con sus fotos (de la entrega y del traje). Solo se piden
+   con la clave de la familia; tocar una la amplía. */
+.traje-entregado{
+margin:12px 0 0;
+padding:8px 12px;
+border-radius:12px;
+background:#e9f8ef;
+color:#1f7a4d;
+font-weight:800;
+font-size:15px;
+}
+.traje-fotos{ margin-top:14px; }
+.traje-fotos-titulo{ margin:0 0 6px; font-size:13px; font-weight:800; color:#555; }
+.traje-fotos-rejilla{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.traje-foto{
+aspect-ratio:1; padding:0; border:0; border-radius:12px; overflow:hidden;
+background:#f4e6ee; cursor:zoom-in; position:relative;
+}
+.traje-foto img{ width:100%; height:100%; object-fit:cover; display:block; }
+.traje-foto-error::after{ content:"⚠️"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+.visor-foto-traje{
+position:fixed; inset:0; z-index:1000; background:rgba(20,10,16,.92);
+display:flex; align-items:center; justify-content:center; padding:16px;
+}
+.visor-foto-traje[hidden]{ display:none; }
+.visor-foto-traje img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:10px; }
+.visor-foto-traje-cerrar{
+position:absolute; top:max(12px, env(safe-area-inset-top)); right:12px; width:46px; height:46px; border-radius:50%;
+border:0; background:#fff; color:#333; font-size:20px; font-weight:700; cursor:pointer;
+}
+
+/*=====================================
+  VIDEO DEL SHOW (video-show.js)
+=====================================*/
+.vs-contenido{ display:flex; flex-direction:column; gap:14px; margin-top:14px; text-align:left; }
+.vs-subtitulo{ font-weight:700; color:#ef4b9b; font-size:clamp(15px,4.2vw,17px); }
+.vs-nota-precio{ white-space:pre-wrap; overflow-wrap:anywhere; color:#7a4a00; background:rgba(255,159,28,.10); border-radius:10px; padding:8px 10px; margin:2px 0 6px; font-size:clamp(12.5px,3.4vw,14px); }
+.vs-explica{ color:#666; font-size:clamp(13px,3.6vw,15px); margin:4px 0 10px; }
+.vs-nota{ color:#777; font-size:clamp(12.5px,3.4vw,14px); margin-top:8px; }
+.vs-motivo{ margin-top:8px; padding:8px 10px; border-radius:10px; background:rgba(224,36,94,.08); color:#b3134a; font-size:clamp(13px,3.6vw,15px); overflow-wrap:anywhere; }
+.vs-mensaje{ margin-top:12px; padding:10px 12px; border-radius:12px; font-size:clamp(13px,3.6vw,15px); text-align:left; }
+.vs-mensaje-ok{ background:rgba(46,182,125,.12); color:#1f7a4f; }
+.vs-mensaje-error{ background:rgba(224,36,94,.10); color:#b3134a; }
+.vs-acciones{ display:flex; flex-direction:column; gap:10px; margin-top:10px; }
+.vs-acciones .btn-grande{ margin-top:0; }
+.vs-acciones .btn-enlace{ align-self:center; }
+.vs-boton-link{ display:block; text-align:center; text-decoration:none; }
+.vs-boton-archivo{ display:block; text-align:center; }
+.vs-boton-ancho{ width:100%; margin-top:10px; }
+.vs-transferencia{ margin-top:10px; padding:10px 12px; border-radius:12px; background:#fff6fb; border:1px dashed #f3a6cb; }
+.vs-transferencia-titulo{ font-weight:700; color:#555; font-size:clamp(13px,3.6vw,15px); margin-bottom:4px; }
+.vs-transferencia-datos{ white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; color:#444; font-size:clamp(13px,3.6vw,15px); user-select:text; }
+.vs-cantidad{ display:flex; align-items:center; gap:10px; margin:10px 0; }
+.vs-cantidad-etiqueta{ flex:1; color:#666; font-size:clamp(13px,3.6vw,15px); }
+.vs-cantidad-btn{ width:44px; height:44px; border-radius:50%; border:2px solid #ef4b9b; background:#fff; color:#ef4b9b; font-size:22px; font-weight:700; cursor:pointer; }
+.vs-cantidad-btn:disabled{ opacity:.35; cursor:not-allowed; }
+.vs-cantidad-numero{ min-width:28px; text-align:center; font-size:20px; font-weight:700; color:#444; }
+.vs-total{ font-size:clamp(15px,4.2vw,17px); border-top:1px solid #ffe3f0; padding-top:8px; }
+.vs-aviso-familia{ margin-top:12px; padding:12px; border-radius:12px; background:rgba(255,159,28,.12); color:#7a4a00; font-size:clamp(13px,3.6vw,15px); display:flex; flex-direction:column; gap:6px; }
+.vs-aviso-familia-titulo{ font-weight:700; }
+.vs-seguir{ margin-top:6px; }
+
+/*=====================================
+  ACTUALIZACIÓN DE DATOS (actualizacion-datos.js)
+=====================================*/
+.ad-tarjeta{ background:linear-gradient(135deg,#7b5cff,#ef4b9b); box-shadow:0 10px 24px rgba(123,92,255,.30); }
+.ad-tarjeta-lista{ background:#fff; color:#1f7a4f; border:2px solid #2eb67d; box-shadow:none; }
+.ad-seccion{ background:#fff; border-radius:16px; padding:14px; box-shadow:0 2px 10px rgba(0,0,0,.06); display:flex; flex-direction:column; gap:8px; }
+.ad-campo{ display:flex; flex-direction:column; gap:4px; margin-top:6px; }
+.ad-etiqueta{ font-weight:700; color:#555; font-size:clamp(13.5px,3.8vw,15px); }
+.ad-input{ box-sizing:border-box; }
+textarea.ad-input{ resize:vertical; min-height:80px; }
+.ad-ayuda{ color:#888; font-size:clamp(12.5px,3.4vw,14px); margin:0; }
+.ad-fila-fecha{ display:grid; grid-template-columns:minmax(0,.75fr) minmax(0,1.55fr) minmax(0,1fr); gap:6px; }
+.ad-fila-fecha select{ padding-left:6px; padding-right:2px; font-size:clamp(13.5px,3.8vw,16px); }
+.ad-opciones{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.ad-opcion{ border:2px solid #ffd8ea; background:#fff; color:#555; border-radius:14px; padding:12px 8px; font:inherit; font-weight:700; font-size:clamp(14px,3.9vw,16px); cursor:pointer; }
+.ad-opcion-activa{ border-color:#ef4b9b; background:#fff0f7; color:#ef4b9b; box-shadow:0 0 0 3px rgba(239,75,155,.12); }
+.ad-pregunta{ margin:0; color:#444; font-size:clamp(14px,3.9vw,16px); }
+.ad-terminos{ max-height:320px; overflow:auto; border:1px solid #ffe3f0; border-radius:12px; padding:10px 12px; background:#fffafd; font-size:clamp(13px,3.6vw,14.5px); color:#444; -webkit-overflow-scrolling:touch; }
+.ad-terminos-titulo{ font-weight:800; color:#ef4b9b; margin:0 0 6px; }
+.ad-terminos-bloque{ font-weight:700; margin:10px 0 4px; }
+.ad-terminos-lista{ margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px; overflow-wrap:anywhere; }
+.ad-acepto{ display:flex; align-items:flex-start; gap:10px; font-weight:700; color:#444; font-size:clamp(14px,3.9vw,16px); margin-top:4px; cursor:pointer; }
+.ad-acepto input{ width:24px; height:24px; accent-color:#ef4b9b; flex:0 0 auto; margin:0; }
+.ad-foto{ display:flex; flex-direction:column; align-items:center; gap:8px; }
+.ad-foto-img{ width:120px; height:120px; object-fit:cover; border-radius:50%; border:3px solid #ffd8ea; }
+.ad-foto-boton{ text-align:center; box-sizing:border-box; }
+.ad-volver{ width:100%; margin-top:16px; }
+
+/*=====================================
+MENÚ DEL PORTAL (portal-menu.js, 2026-12-22)
+Celular: barra fija abajo (Inicio, Clases, Pagos, Mensajes, Más), por
+encima del área segura del iPhone (env(safe-area-inset-bottom) solo
+funciona con viewport-fit=cover en el <meta viewport>). Computadora
+(900 px o más): menú fijo a la izquierda.
+=====================================*/
+
+/* Campos de 16 px o más: con menos, Safari del iPhone hace zoom al tocar el
+   campo. La regla por elemento cubre los campos sin clase; las de abajo, los
+   que tenían su propio tamaño más chico. */
+input, select, textarea{ font-size:16px; }
+.buscador, .input-cumple, .pago-especial-input-monto, .input-clave-chica,
+.chat-input, .ad-fila-fecha select{ font-size:16px; }
+
+body.con-menu{
+padding-bottom:calc(96px + env(safe-area-inset-bottom));
+}
+body.con-menu .container{ margin-top:4px; }
+body.con-menu .logo{ max-width:120px; width:40%; animation:none; margin-bottom:0; }
+body.con-menu .title{ display:none; }
+
+.app-nav{
+position:fixed;
+left:0;
+right:0;
+bottom:0;
+z-index:40;
+display:flex;
+justify-content:space-around;
+align-items:stretch;
+gap:2px;
+padding:6px max(8px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
+background:rgba(255,255,255,.96);
+-webkit-backdrop-filter:blur(14px);
+backdrop-filter:blur(14px);
+border-top:1px solid #ffd8ea;
+box-shadow:0 -6px 20px rgba(239,75,155,.10);
+}
+.app-nav > button{
+flex:1;
+min-width:0;
+min-height:56px;
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+gap:2px;
+border:none;
+border-radius:14px;
+background:none;
+color:#8a6a7c;
+font-family:inherit;
+font-size:11.5px;
+font-weight:600;
+cursor:pointer;
+-webkit-tap-highlight-color:transparent;
+}
+.app-nav-ico{ font-size:22px; line-height:1; }
+.app-nav > button.activo{ color:#ef4b9b; background:#fff0f6; font-weight:800; }
+.app-nav > button:focus-visible{ outline:2px solid #ef4b9b; outline-offset:-2px; }
+/* El juego y los visores van encima de la barra. */
+body.juego-baile-abierto .app-nav{ display:none; }
+
+@media(min-width:900px){
+  body.con-menu{ padding-left:280px; padding-bottom:30px; }
+  body.con-menu .container{ max-width:860px; }
+  .app-nav{
+    top:0;
+    right:auto;
+    width:260px;
+    flex-direction:column;
+    justify-content:flex-start;
+    gap:6px;
+    padding:28px 14px;
+    border-top:none;
+    border-right:1px solid #ffd8ea;
+    box-shadow:6px 0 20px rgba(239,75,155,.08);
+  }
+  .app-nav{ overflow-y:auto; overscroll-behavior:contain; }
+  .app-nav > button{
+    flex:none;
+    flex-direction:row;
+    justify-content:flex-start;
+    gap:12px;
+    min-height:48px;
+    padding:0 14px;
+    font-size:15px;
+  }
+}
+
+/* ---------- Cabecera y pestañas ---------- */
+.app-cabecera{
+display:flex;
+align-items:center;
+gap:14px;
+text-align:left;
+margin:6px 0 12px;
+}
+/* Foto de la alumna (o sus iniciales): arriba del Inicio y, en computadora,
+   arriba del menú. Al tocarla lleva a «Mi perfil». */
+.avatar-alumna{
+position:relative;
+flex:none;
+width:60px;
+height:60px;
+padding:0;
+border:3px solid #fff;
+border-radius:50%;
+overflow:hidden;
+background:linear-gradient(135deg,#ff9ed2,#ef4b9b);
+box-shadow:0 8px 18px rgba(239,75,155,.28);
+cursor:pointer;
+-webkit-tap-highlight-color:transparent;
+}
+.avatar-alumna:focus-visible{ outline:3px solid #ef4b9b; outline-offset:2px; }
+.avatar-alumna:active{ transform:scale(.96); }
+.avatar-alumna img,
+.app-cabecera .avatar-alumna .foto-perfil{
+display:block;
+width:100%;
+height:100%;
+margin:0;
+border:none;
+border-radius:0;
+box-shadow:none;
+object-fit:cover;
+}
+.avatar-iniciales{
+position:absolute;
+inset:0;
+display:flex;
+align-items:center;
+justify-content:center;
+color:#fff;
+font-size:22px;
+font-weight:800;
+letter-spacing:.02em;
+}
+.app-cabecera-texto{ min-width:0; }
+.app-saludo{
+font-size:clamp(20px,5.5vw,24px);
+font-weight:800;
+color:#ef4b9b;
+line-height:1.2;
+}
+.app-cabecera .perfil-nombre{
+font-size:13px;
+font-weight:600;
+color:#a15277;
+margin:2px 0 0;
+overflow-wrap:anywhere;
+}
+#pantallaPerfil .chips-familia{ justify-content:flex-start; margin-bottom:12px; }
+#pantallaPerfil .chip-familia{ min-height:44px; }
+
+.tab-panel{ text-align:left; animation:fadeIn .25s ease; }
+.tab-titulo{ font-size:clamp(20px,5.2vw,24px); font-weight:800; color:#ef4b9b; margin:4px 0 12px; }
+.tab-subtitulo{ font-size:15px; font-weight:800; color:#a15277; margin:22px 0 10px; }
+.tab-panel .btn-grande{ margin-top:14px; }
+.tab-panel .btn-secundario{ min-height:48px; }
+.tab-panel .btn-enlace{ min-height:44px; }
+
+/* ---------- Filas de menú (Mensajes, Show, Jugar) ---------- */
+.lista-menu{ display:flex; flex-direction:column; gap:10px; margin:8px 0; }
+.fila-menu{
+width:100%;
+min-height:56px;
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:10px;
+padding:12px 16px;
+border:2px solid #ffe3f0;
+border-radius:16px;
+background:#fff;
+color:#5a3a4c;
+font-family:inherit;
+font-size:15.5px;
+font-weight:700;
+text-align:left;
+cursor:pointer;
+transition:.15s;
+}
+.fila-menu::after{ content:"›"; font-size:24px; color:#ef4b9b; line-height:1; }
+.fila-menu:active{ transform:scale(.98); background:#fff0f6; }
+
+/* ---------- Tarjetas del Inicio ---------- */
+.inicio-aviso-datos{ margin-top:4px; }
+.inicio-tarjetas{ display:grid; gap:12px; margin-top:12px; }
+@media(min-width:900px){ .inicio-tarjetas{ grid-template-columns:1fr 1fr; } }
+.inicio-tarjeta{
+background:#fff;
+border:2px solid #ffe3f0;
+border-radius:20px;
+padding:14px 16px;
+box-shadow:0 6px 16px rgba(239,75,155,.08);
+cursor:pointer;
+min-height:44px;
+transition:.15s;
+-webkit-tap-highlight-color:transparent;
+}
+.inicio-tarjeta:active{ transform:scale(.98); }
+.inicio-tarjeta:focus-visible{ outline:2px solid #ef4b9b; outline-offset:2px; }
+.inicio-tarjeta-cab{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.inicio-tarjeta-icono{ font-size:20px; }
+.inicio-tarjeta-titulo{ flex:1; font-size:14px; font-weight:800; color:#a15277; text-transform:uppercase; letter-spacing:.03em; }
+.inicio-tarjeta-flecha{ font-size:24px; color:#ef4b9b; line-height:1; }
+.inicio-tarjeta-fuerte{ font-size:17px; font-weight:800; color:#4a2a3c; overflow-wrap:anywhere; }
+.inicio-tarjeta-texto{ font-size:14.5px; color:#555; margin-top:2px; overflow-wrap:anywhere; white-space:pre-line; }
+.inicio-tarjeta-texto.suave{ font-size:13px; color:#9a7a8c; }
+.inicio-tarjeta-texto.recorte{ display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.inicio-tarjeta.cargando .inicio-tarjeta-cuerpo{ opacity:.6; }
+.inicio-fila{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.inicio-monto{ font-size:20px; font-weight:800; color:#4a2a3c; }
+.inicio-btn{ display:block; text-align:center; text-decoration:none; margin-top:12px !important; padding:13px; min-height:48px; }
+.inicio-chips{ display:flex; flex-wrap:wrap; gap:8px; }
+.inicio-chip{
+min-height:44px;
+padding:8px 14px;
+border:2px solid #ffd8ea;
+border-radius:999px;
+background:#fff0f6;
+color:#a15277;
+font-family:inherit;
+font-size:14px;
+font-weight:700;
+cursor:pointer;
+}
+
+/* ---------- Próxima clase dentro de «Clases» ---------- */
+.clases-proxima{
+background:linear-gradient(135deg,#fff0f6,#fff8f0);
+border:2px solid #ffd8ea;
+border-radius:20px;
+padding:14px 16px;
+margin-bottom:12px;
+}
+.clases-proxima-titulo{ font-size:13px; font-weight:800; color:#a15277; text-transform:uppercase; letter-spacing:.03em; }
+.clases-proxima-grupo{ font-size:19px; font-weight:800; color:#4a2a3c; margin-top:2px; }
+.clases-proxima-hora{ font-size:15px; color:#555; }
+
+/* ---------- Foto y nombre arriba del menú (solo computadora) ---------- */
+.app-nav-perfil{ display:none; }
+@media(min-width:900px){
+  .app-nav-perfil{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:8px;
+    padding:0 8px 16px;
+    margin-bottom:6px;
+    border-bottom:1px solid #ffe3f0;
+    text-align:center;
+  }
+  .app-nav-perfil .avatar-alumna{ width:84px; height:84px; }
+  .app-nav-perfil .avatar-iniciales{ font-size:30px; }
+  .app-nav-nombre{ font-size:14px; font-weight:800; color:#a15277; overflow-wrap:anywhere; }
+}
+
+/* ---------- Panel «Más» ----------
+   Celular: sube desde la barra de abajo, encima de la pantalla; si no cabe,
+   se desliza por dentro. Computadora: se despliega dentro del menú, debajo de
+   «Más». */
+.fondo-mas{
+position:fixed;
+inset:0;
+z-index:39;
+background:rgba(60,20,45,.35);
+animation:fadeIn .2s ease;
+}
+.panel-mas{
+position:absolute;
+left:8px;
+right:8px;
+bottom:calc(100% + 8px);
+max-height:calc(100dvh - 120px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+overflow-y:auto;
+overscroll-behavior:contain;
+-webkit-overflow-scrolling:touch;
+display:flex;
+flex-direction:column;
+gap:8px;
+padding:14px 12px;
+background:#fff;
+border:1px solid #ffd8ea;
+border-radius:22px;
+box-shadow:0 -10px 30px rgba(239,75,155,.20);
+animation:subirMas .22s ease;
+text-align:left;
+}
+@keyframes subirMas{
+from{ opacity:0; transform:translateY(24px); }
+to{ opacity:1; transform:translateY(0); }
+}
+.panel-mas-titulo{ font-size:13px; font-weight:800; color:#a15277; text-transform:uppercase; letter-spacing:.04em; padding:0 6px 2px; }
+.panel-mas .fila-menu{ flex:none; min-height:52px; font-size:15px; }
+.panel-mas .fila-salir{ color:#c2185b; border-color:#ffd3e6; }
+.panel-mas .btn-enlace{ min-height:44px; }
+@media(max-width:899px){
+  /* Con el panel abierto, la pantalla de atrás no se mueve al deslizar. */
+  body.mas-abierto{ overflow:hidden; }
+}
+@media(min-width:900px){
+  .fondo-mas{ display:none !important; }
+  .panel-mas{
+    position:static;
+    max-height:none;
+    overflow:visible;
+    padding:4px 0 8px 10px;
+    gap:6px;
+    background:none;
+    border:none;
+    border-left:2px solid #ffe3f0;
+    border-radius:0;
+    box-shadow:none;
+    animation:fadeIn .2s ease;
+  }
+  .panel-mas-titulo{ display:none; }
+  .panel-mas .fila-menu{ min-height:44px; padding:8px 12px; font-size:14px; border-width:1px; }
+  .panel-mas .fila-menu::after{ font-size:18px; }
+}
+
+/* «No hay clase» por feriado (lista de Recepción → «📅 Días feriados»). */
+.inicio-sin-clase{
+font-size:13.5px;
+font-weight:700;
+color:#b23a6b;
+background:#fff0f6;
+border:1px solid #ffd3e6;
+border-radius:10px;
+padding:6px 10px;
+margin:4px 0 6px;
+overflow-wrap:anywhere;
+}
