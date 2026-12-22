@@ -252,7 +252,7 @@
 
   // ---------------- Inicio ----------------
   let promesaTarjetas = null;
-  const TARJETAS_DISENO = ["mensualidad", "proximaClase", "avisoAcademia", "racha", "reconocimientos", "show"].map((id) => ({ id, visible: true }));
+  const TARJETAS_DISENO = ["mensualidad", "pagosEspeciales", "asistencia", "proximaClase", "avisoAcademia", "reconocimientos", "show"].map((id) => ({ id, visible: true }));
 
   function tarjetasConfiguradas() {
     if (!promesaTarjetas) {
@@ -322,23 +322,32 @@
   const vigente = (consulta, alumnaId) => consulta === consultaInicio && hayAlumna() && hayAlumna().id === alumnaId;
   const abrirDentro = (tab, botonId) => irATab(tab, () => { const b = $(botonId); if (b && !b.hidden) b.click(); });
 
+  // Tarjetas que salen SIEMPRE (decisión de Ana, 2026-12-22): Recepción las
+  // puede mover, pero no ocultar. Si un dato no se puede leer, la tarjeta lo
+  // dice; nunca muestra «al día» sin estar segura.
+  const FIJAS_INICIO = ["mensualidad", "pagosEspeciales", "asistencia"];
+
   async function cargarInicio(alumnaId) {
     const consulta = ++consultaInicio;
     const cont = $("inicioTarjetas");
     if (!cont) return;
     cont.innerHTML = "";
     $("clasesProxima") && ($("clasesProxima").innerHTML = "");
-    const lista = await tarjetasConfiguradas();
+    let lista = await tarjetasConfiguradas();
     if (!vigente(consulta, alumnaId)) return;
+    // Aunque lo guardado (o un Worker viejo) no las traiga, las fijas van.
+    const faltan = FIJAS_INICIO.filter((id) => !lista.some((t) => t.id === id)).map((id) => ({ id, visible: true }));
+    lista = faltan.concat(lista);
     const constructores = {
-      mensualidad: () => tarjetaMensualidad(),
+      mensualidad: () => tarjetaMensualidad(consulta, alumnaId),
+      pagosEspeciales: () => tarjetaPagosEspeciales(alumnaId),
+      asistencia: () => tarjetaAsistencia(consulta, alumnaId),
       proximaClase: () => tarjetaProximaClase(consulta, alumnaId),
       avisoAcademia: () => tarjetaAviso(consulta),
-      racha: () => tarjetaRacha(alumnaId),
       reconocimientos: () => tarjetaReconocimientos(consulta, alumnaId),
       show: () => tarjetaShow(),
     };
-    lista.filter((t) => t.visible && constructores[t.id]).forEach((t) => {
+    lista.filter((t) => (t.visible || FIJAS_INICIO.includes(t.id)) && constructores[t.id]).forEach((t) => {
       const nodo = constructores[t.id]();
       if (nodo) cont.appendChild(nodo);
     });
@@ -347,46 +356,238 @@
     if (!lista.some((t) => t.id === "proximaClase" && t.visible)) pedirProximaClase(consulta, alumnaId);
   }
 
-  // --- Mensualidad ---
-  let tarjetaPago = null;
-  function tarjetaMensualidad() {
-    tarjetaPago = tarjeta("mensualidad", "💳", "Mensualidad", () => irATab("pagos"));
-    pintarPago(typeof pagoActual !== "undefined" ? pagoActual : null);
-    return tarjetaPago.nodo;
+  const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+  // Mes de Guatemala (no el del celular): 0 = enero.
+  function mesGuatemala() {
+    const n = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Guatemala", month: "numeric" }).format(new Date()));
+    return n - 1;
   }
-  function pintarPago(pago) {
-    if (!tarjetaPago) return;
+  const quetzales = (n) => "Q" + (Number(n) % 1 ? Number(n).toFixed(2) : String(Number(n)));
+  function sello(texto, tipo) {
+    return elemento("span", "inicio-sello inicio-sello-" + tipo, texto);
+  }
+
+  // --- Mensualidad del mes ---
+  // Datos: la mensualidad que ya trae el perfil (pagoActual, la misma lógica
+  // de pagos y mora del Worker) + el historial del año (historialPagos, el
+  // mismo de «📅 Historial de mensualidades») para saber si quedó algún mes
+  // anterior pendiente. «AL DÍA» solo si este mes está PAGADO y el historial
+  // se pudo leer sin meses pendientes. Ojo: el historial es del año en curso.
+  let mensualidad = null; // { t, alumnaId, pago, historial: undefined | null | [] }
+  function tarjetaMensualidad(consulta, alumnaId) {
+    const t = tarjeta("mensualidad", "💳", "Mensualidad", () => irATab("pagos"));
+    mensualidad = { t, alumnaId, pago: typeof pagoActual !== "undefined" ? pagoActual : null, historial: undefined };
+    const actual = mensualidad;
+    llamarWorker({ accion: "historialPagos", alumnaId, ...credencialesAlumna() })
+      .then((d) => (actual.historial = Array.isArray(d.historial) ? d.historial : null))
+      .catch(() => (actual.historial = null))
+      .then(() => {
+        if (vigente(consulta, alumnaId) && mensualidad === actual) pintarMensualidad();
+      });
+    return t.nodo;
+  }
+  document.addEventListener("portal:pago", (e) => {
+    // Al generar el link (o al cambiar de hija) llega la mensualidad nueva.
+    const a = hayAlumna();
+    if (!mensualidad || !a || a.id !== mensualidad.alumnaId) return;
+    mensualidad.pago = e.detail;
+    if (mensualidad.historial !== undefined) pintarMensualidad();
+  });
+
+  function pintarMensualidad() {
+    const { t, pago, historial } = mensualidad;
+    const mesIdx = mesGuatemala();
+    const mes = MESES[mesIdx];
+    const est = (x) => String((x && x.estado) || "").toUpperCase().trim();
+    const estado = est(pago);
+    const anteriores = Array.isArray(historial)
+      ? historial.filter((h) => MESES.indexOf(h.mes) > -1 && MESES.indexOf(h.mes) < mesIdx && est(h) === "PENDIENTE")
+      : [];
+    const enRevision = pago && estado !== "PAGADO" && (estado === "EN REVISION" || pago.tieneComprobante);
+    const debeEste = pago && estado === "PENDIENTE" && !enRevision;
+
+    let cabeza;
+    if (debeEste || anteriores.length) cabeza = sello("PENDIENTE", "pendiente");
+    else if (enRevision) cabeza = sello("EN REVISIÓN", "revision");
+    else if (estado === "PAGADO" && Array.isArray(historial)) cabeza = sello("AL DÍA", "aldia");
+    else if (estado === "PAGADO") cabeza = sello(`${mes} PAGADO`, "aldia");
+    else if (!pago && historial === null) cabeza = sello("NO SE PUDO REVISAR", "neutro");
+    else if (!pago) cabeza = sello("SIN REGISTRO", "neutro");
+    else cabeza = sello(estado || "SIN ESTADO", "neutro");
+
+    const nodos = [cabeza];
     if (!pago) {
-      tarjetaPago.nodo.hidden = true;
+      nodos.push(elemento("p", "inicio-tarjeta-texto", `No encontramos la mensualidad de ${mes}. Si crees que es un error, escribe a Recepción.`));
+    } else {
+      const fila = elemento("div", "inicio-fila");
+      fila.appendChild(elemento("span", "inicio-tarjeta-fuerte", `${mes}:`));
+      if (pago.monto) fila.appendChild(elemento("span", "inicio-monto", quetzales(pago.monto)));
+      const ESTADO_TEXTO = { PAGADO: "✅ pagada", PENDIENTE: "pendiente", "EN REVISION": "en revisión" };
+      fila.appendChild(elemento("span", "inicio-tarjeta-texto", ESTADO_TEXTO[estado] || (pago.estado || "").toLowerCase()));
+      nodos.push(fila);
+      if (pago.mora && estado !== "PAGADO") nodos.push(elemento("p", "inicio-mora", `Incluye mora de ${quetzales(pago.mora)}.`));
+      if (enRevision) nodos.push(elemento("p", "inicio-tarjeta-texto", `🕓 Tu comprobante de ${mes} está en revisión.`));
+    }
+    if (anteriores.length) {
+      const lista = anteriores.map((h) => h.mes + (h.monto ? ` (${quetzales(h.monto)})` : "")).join(", ");
+      nodos.push(elemento("p", "inicio-mora", `⚠️ También ${anteriores.length === 1 ? "falta" : "faltan"}: ${lista}.`));
+    }
+    if (historial === null) nodos.push(elemento("p", "inicio-tarjeta-texto suave", "No pudimos revisar los meses anteriores."));
+
+    if (debeEste) {
+      // El mismo botón de siempre en «Pagos» (genera el link con la misma lógica).
+      let accion;
+      if (pago.linkPago) {
+        accion = elemento("a", "btn-grande btn-siguiente inicio-btn", "💳 Pagar");
+        accion.href = pago.linkPago;
+        accion.target = "_blank";
+        accion.rel = "noopener";
+      } else {
+        accion = elemento("button", "btn-grande btn-siguiente inicio-btn", "💳 Pagar");
+        accion.type = "button";
+        accion.addEventListener("click", () => irATab("pagos", () => {
+          const b = $("btnGenerarLink");
+          if (b && !b.hidden && !b.disabled) b.click();
+        }));
+      }
+      nodos.push(accion);
+    }
+    if (anteriores.length) {
+      const b = elemento("button", "btn-secundario btn-ancho inicio-btn-sec", "Ver y pagar meses anteriores");
+      b.type = "button";
+      b.addEventListener("click", () => abrirDentro("pagos", "btnHistorialPagos"));
+      nodos.push(b);
+    }
+    llenar(t, ...nodos);
+  }
+
+  // --- Pagos especiales ---
+  // La misma lista que ya trae el perfil (pagosEspeciales del año en curso).
+  let especiales = null; // { t, alumnaId }
+  function tarjetaPagosEspeciales(alumnaId) {
+    const t = tarjeta("pagosEspeciales", "🎽", "Pagos especiales", () => irATab("pagos", irAEspeciales));
+    especiales = { t, alumnaId };
+    pintarEspeciales(typeof pagosEspecialesActuales !== "undefined" ? pagosEspecialesActuales : null);
+    return t.nodo;
+  }
+  function irAEspeciales() {
+    const s = $("seccionPagosEspeciales");
+    if (s && !s.hidden) s.scrollIntoView({ block: "start" });
+  }
+  document.addEventListener("portal:pagosEspeciales", (e) => {
+    const a = hayAlumna();
+    if (especiales && a && a.id === especiales.alumnaId) pintarEspeciales(e.detail);
+  });
+  function pintarEspeciales(lista) {
+    const t = especiales.t;
+    if (!Array.isArray(lista)) {
+      llenar(t, sello("NO SE PUDO REVISAR", "neutro"), elemento("p", "inicio-tarjeta-texto", "No pudimos leer los pagos especiales. Vuelve a abrir el portal o revisa en «Pagos»."));
       return;
     }
-    tarjetaPago.nodo.hidden = false;
-    const est = String(pago.estado || "").toUpperCase();
-    const fila = elemento("div", "inicio-fila");
-    const badge = elemento("span", "badge-estado " + ((typeof claseBadge === "function" && claseBadge(pago.estado)) || "badge-neutro"), pago.estado || "-");
-    fila.appendChild(badge);
-    if (pago.monto) fila.appendChild(elemento("span", "inicio-monto", "Q" + pago.monto));
-    const nota = pago.notaMonto ? elemento("p", "inicio-tarjeta-texto suave", pago.notaMonto) : null;
-    let accion = null;
-    if (est === "PAGADO") {
-      accion = elemento("p", "inicio-tarjeta-texto", "✅ ¡Gracias! Este mes ya está pagado.");
-    } else if (pago.linkPago) {
-      accion = elemento("a", "btn-grande btn-siguiente inicio-btn", "💳 Pagar");
-      accion.href = pago.linkPago;
-      accion.target = "_blank";
-      accion.rel = "noopener";
-    } else if (est !== "EN REVISION" && $("btnGenerarLink")) {
-      // Mismo botón de siempre en «Pagos» (genera el link con la misma lógica).
-      accion = elemento("button", "btn-grande btn-siguiente inicio-btn", "💳 Pagar");
-      accion.type = "button";
-      accion.addEventListener("click", () => irATab("pagos", () => {
-        const b = $("btnGenerarLink");
-        if (b && !b.hidden && !b.disabled) b.click();
-      }));
+    const pendientes = lista.filter((p) => {
+      if (String(p.estado || "").toUpperCase().trim() === "PAGADO") return false;
+      return !(p.saldo !== null && p.saldo !== undefined && Number(p.saldo) <= 0);
+    });
+    if (!pendientes.length) {
+      llenar(t, sello("AL DÍA", "aldia"), elemento("p", "inicio-tarjeta-texto", "Sin pagos especiales pendientes."));
+      return;
     }
-    llenar(tarjetaPago, fila, nota, accion);
+    const nodos = [sello("PENDIENTE", "pendiente")];
+    pendientes.slice(0, 3).forEach((p) => {
+      const caja = elemento("div", "inicio-especial");
+      const fila = elemento("div", "inicio-fila");
+      fila.appendChild(elemento("span", "inicio-tarjeta-fuerte", p.tipo || "Pago especial"));
+      const debe = p.saldo !== null && p.saldo !== undefined ? p.saldo : p.montoTotal;
+      if (debe !== null && debe !== undefined) fila.appendChild(elemento("span", "inicio-monto", quetzales(debe)));
+      caja.appendChild(fila);
+      if (p.montoTotal !== null && p.montoTotal !== undefined && p.saldo !== null && p.saldo !== undefined && Number(p.saldo) !== Number(p.montoTotal)) {
+        caja.appendChild(elemento("p", "inicio-tarjeta-texto suave", `Pendiente de un total de ${quetzales(p.montoTotal)}.`));
+      }
+      if (p.fechaLimite && typeof formatearFechaCorta === "function") caja.appendChild(elemento("p", "inicio-tarjeta-texto suave", "⏰ Límite: " + formatearFechaCorta(p.fechaLimite)));
+      if (p.tieneComprobantePendiente) caja.appendChild(elemento("p", "inicio-tarjeta-texto", "🕓 Comprobante en revisión."));
+      let boton;
+      if (p.linkPago) {
+        boton = elemento("a", "btn-secundario inicio-btn-sec", "💳 Pagar" + (p.montoLink != null ? " " + quetzales(p.montoLink) : ""));
+        boton.href = p.linkPago;
+        boton.target = "_blank";
+        boton.rel = "noopener";
+      } else {
+        // En «Pagos» se elige el monto (saldo completo o un abono), como siempre.
+        boton = elemento("button", "btn-secundario inicio-btn-sec", "💳 Pagar");
+        boton.type = "button";
+        boton.addEventListener("click", () => irATab("pagos", irAEspeciales));
+      }
+      caja.appendChild(boton);
+      nodos.push(caja);
+    });
+    if (pendientes.length > 3) nodos.push(elemento("p", "inicio-tarjeta-texto suave", `Y ${pendientes.length - 3} más en «Pagos».`));
+    llenar(t, ...nodos);
   }
-  document.addEventListener("portal:pago", (e) => pintarPago(e.detail));
+
+  // --- Asistencia del mes (con la racha) ---
+  // Ingresos del mes: obtenerAsistenciaMes, los mismos de «📅 Ingresos del
+  // mes» en Clases. Racha: la que trae el saludo semanal (portal:resumen).
+  let asistencia = null; // { t, alumnaId, registros: undefined|null|[], racha: undefined|null|{} }
+  let ultimoResumen = null;
+  function tarjetaAsistencia(consulta, alumnaId) {
+    const t = tarjeta("asistencia", "📅", "Asistencia del mes", () => irATab("clases"));
+    asistencia = { t, alumnaId, registros: undefined, racha: ultimoResumen && ultimoResumen.alumnaId === alumnaId ? ultimoResumen : undefined };
+    const actual = asistencia;
+    llamarWorker({ accion: "obtenerAsistenciaMes", alumnaId, ...credencialesAlumna() })
+      .then((d) => (actual.registros = Array.isArray(d.registros) ? d.registros : null))
+      .catch(() => (actual.registros = null))
+      .then(() => {
+        if (vigente(consulta, alumnaId) && asistencia === actual) pintarAsistencia();
+      });
+    return t.nodo;
+  }
+  document.addEventListener("portal:resumen", (e) => {
+    ultimoResumen = e.detail;
+    if (asistencia && asistencia.alumnaId === e.detail.alumnaId) {
+      asistencia.racha = e.detail;
+      if (asistencia.registros !== undefined) pintarAsistencia();
+    }
+  });
+  const DIA_CORTO = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", weekday: "short", day: "numeric" });
+  function pintarAsistencia() {
+    const { t, registros, racha } = asistencia;
+    const mes = MESES[mesGuatemala()].toLowerCase();
+    const nodos = [];
+    if (registros === null) {
+      nodos.push(elemento("p", "inicio-tarjeta-texto", "No pudimos leer la asistencia de este mes."));
+    } else {
+      // Días distintos (como la racha): dos marcas el mismo día son una clase.
+      const dias = [];
+      registros
+        .slice()
+        .sort((a, b) => new Date(a.fechaHoraIso) - new Date(b.fechaHoraIso))
+        .forEach((r) => {
+          let texto = r.fechaTexto || "";
+          try {
+            texto = DIA_CORTO.format(new Date(r.fechaHoraIso));
+          } catch (e) {}
+          if (texto && !dias.includes(texto)) dias.push(texto);
+        });
+      const n = dias.length;
+      nodos.push(elemento("p", "inicio-tarjeta-fuerte", `${n} ${n === 1 ? "clase" : "clases"} en ${mes}`));
+      if (n) {
+        const chips = elemento("div", "inicio-chips inicio-fechas");
+        dias.forEach((texto) => chips.appendChild(elemento("span", "inicio-fecha", texto)));
+        nodos.push(chips);
+      } else {
+        nodos.push(elemento("p", "inicio-tarjeta-texto suave", "Todavía no hay ingresos registrados este mes."));
+      }
+    }
+    if (racha === undefined) {
+      nodos.push(elemento("p", "inicio-tarjeta-texto suave", "🔥 Racha: cargando…"));
+    } else if (!racha || racha.racha === null || racha.racha === undefined) {
+      nodos.push(elemento("p", "inicio-tarjeta-texto suave", "🔥 No pudimos leer la racha."));
+    } else {
+      const r = racha.racha;
+      nodos.push(elemento("p", "inicio-racha", r > 0 ? `🔥 Racha: ${r} ${r === 1 ? "semana seguida" : "semanas seguidas"}` : "🔥 Racha: ¡empiézala esta semana!"));
+    }
+    llenar(t, ...nodos);
+  }
 
   // --- Próxima clase ---
   const mayuscula = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
@@ -467,34 +668,6 @@
     });
     return t.nodo;
   }
-
-  // --- Racha (la trae el saludo semanal de portal.js) ---
-  let tarjetaRachaActual = null;
-  let ultimoResumen = null;
-  function tarjetaRacha(alumnaId) {
-    tarjetaRachaActual = { t: tarjeta("racha", "🔥", "Racha", () => irATab("clases")), alumnaId };
-    if (ultimoResumen && ultimoResumen.alumnaId === alumnaId) pintarRacha(ultimoResumen);
-    return tarjetaRachaActual.t.nodo;
-  }
-  function pintarRacha(r) {
-    if (!tarjetaRachaActual || tarjetaRachaActual.alumnaId !== r.alumnaId) return;
-    const t = tarjetaRachaActual.t;
-    if (r.racha === null || r.racha === undefined) {
-      t.nodo.hidden = true;
-      return;
-    }
-    const n = r.racha;
-    const s = r.clasesSemana === 1 ? "" : "s";
-    llenar(
-      t,
-      elemento("p", "inicio-tarjeta-fuerte", n > 0 ? `${n} semana${n === 1 ? "" : "s"} seguida${n === 1 ? "" : "s"}` : r.clasesSemana > 0 ? "¡Vas muy bien esta semana!" : "¡Empieza tu racha esta semana!"),
-      elemento("p", "inicio-tarjeta-texto suave", `Esta semana: ${r.clasesSemana || 0} clase${s}.`)
-    );
-  }
-  document.addEventListener("portal:resumen", (e) => {
-    ultimoResumen = e.detail;
-    pintarRacha(e.detail);
-  });
 
   // --- Último reconocimiento ---
   function tarjetaReconocimientos(consulta, alumnaId) {
