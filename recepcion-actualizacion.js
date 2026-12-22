@@ -172,7 +172,7 @@
   function cajaTarjetasInicio() {
     const caja = n("div", "ad-caja");
     caja.append(n("p", "subtitulo", "🏠 Tarjetas del Inicio del portal"));
-    caja.append(n("p", "pista-campo", "Elige qué tarjetas ven las familias al entrar al portal y en qué orden. El aviso «📝 Actualiza tus datos» siempre va arriba de todo (solo mientras le falte a la alumna). Las del show solo salen si están encendidas en Alumnas Show."));
+    caja.append(n("p", "pista-campo", "Elige qué tarjetas ven las familias al entrar al portal y en qué orden. El aviso «📝 Actualiza tus datos» siempre va arriba de todo (solo mientras le falte a la alumna). Mensualidad, pagos especiales y asistencia siempre se ven: solo se pueden mover. Las del show solo salen si están encendidas en Alumnas Show."));
     if (!tarjetasInicio) {
       caja.append(n("p", "lista-vacia", "Cargando..."));
       llamar({ accion: "recepcionObtenerInicioPortal" })
@@ -194,13 +194,17 @@
       const etiqueta = n("label", "ad-tarjeta-nombre");
       const casilla = n("input");
       casilla.type = "checkbox";
-      casilla.checked = t.visible;
+      // Mensualidad, pagos especiales y asistencia salen siempre (decisión de
+      // Ana): se pueden mover, no ocultar (el Worker lo revisa igual).
+      casilla.checked = t.fija ? true : t.visible;
+      casilla.disabled = !!t.fija;
       casilla.addEventListener("change", () => {
         t.visible = casilla.checked;
         tarjetasCambiadas = true;
         pintar();
       });
       etiqueta.append(casilla, n("span", "", t.nombre || t.id));
+      if (t.fija) etiqueta.append(n("span", "ad-tarjeta-fija", "siempre visible"));
       const mover = (d) => () => {
         const j = i + d;
         if (j < 0 || j >= tarjetasInicio.length) return;

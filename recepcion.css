@@ -2125,3 +2125,4 @@ body.sin-scroll{ overflow:hidden; }
 .ad-tarjeta-nombre{ flex:1; display:flex; align-items:center; gap:8px; min-height:40px; cursor:pointer; overflow-wrap:anywhere; }
 .ad-tarjeta-nombre input{ width:20px; height:20px; flex:none; }
 .ad-tarjeta-mover{ flex:none; min-width:40px; min-height:40px; padding:0; }
+.ad-tarjeta-fija{ font-size:11px; font-weight:700; color:#8a6a7c; background:#f6eef2; border-radius:999px; padding:2px 8px; white-space:nowrap; }

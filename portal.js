@@ -2540,6 +2540,9 @@ function formatearFechaCorta(fechaISO) {
 
 function renderPagosEspeciales(lista) {
   pagosEspecialesActuales = lista || [];
+  // Para el Inicio (portal-menu.js): la misma lista, sin pedirla otra vez.
+  // `null` = el Worker no la mandó (no se sabe si debe algo).
+  document.dispatchEvent(new CustomEvent("portal:pagosEspeciales", { detail: Array.isArray(lista) ? lista : null }));
 
   const seccion = el("seccionPagosEspeciales");
   const cont = el("listaPagosEspeciales");

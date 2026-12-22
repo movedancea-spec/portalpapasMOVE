@@ -2153,3 +2153,25 @@ padding:6px 10px;
 margin:4px 0 6px;
 overflow-wrap:anywhere;
 }
+
+/* Sellos de las tarjetas fijas del Inicio: se entiende de una vez el estado. */
+.inicio-sello{
+display:inline-block;
+padding:5px 12px;
+margin-bottom:8px;
+border-radius:999px;
+font-size:14px;
+font-weight:800;
+letter-spacing:.03em;
+}
+.inicio-sello-aldia{ background:#e4f7ea; color:#1d7a3e; border:1px solid #b7e6c6; }
+.inicio-sello-pendiente{ background:#ffe8e8; color:#b42318; border:1px solid #ffc9c4; }
+.inicio-sello-revision{ background:#fff5d6; color:#8a6100; border:1px solid #f3dc92; }
+.inicio-sello-neutro{ background:#f1edf0; color:#6b5562; border:1px solid #e2d8de; }
+.inicio-mora{ font-size:14px; font-weight:700; color:#b42318; margin-top:4px; overflow-wrap:anywhere; }
+.inicio-btn-sec{ display:block; width:100%; text-align:center; text-decoration:none; margin-top:10px; min-height:48px; padding:12px; font-size:15px; }
+.inicio-especial{ border-top:1px dashed #ffd8ea; padding-top:10px; margin-top:10px; }
+.inicio-especial:first-of-type{ border-top:none; padding-top:0; margin-top:0; }
+.inicio-fechas{ margin:8px 0 4px; }
+.inicio-fecha{ display:inline-block; padding:5px 10px; border-radius:10px; background:#fff0f6; color:#8a3b5e; font-size:13px; font-weight:700; }
+.inicio-racha{ font-size:15px; font-weight:800; color:#c2410c; margin-top:6px; }
