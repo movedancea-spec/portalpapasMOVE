@@ -851,5 +851,20 @@
     }).observe(foto, { attributes: true, attributeFilter: ["src", "hidden"] });
   }
 
+  // Teclado abierto (2026-12-22, solo diseño): mientras se escribe en un campo
+  // se marca el body con «escribiendo» y el CSS esconde la barra de abajo en el
+  // celular, para que no tape el campo. Casillas, archivos y botones no cuentan.
+  const ES_CAMPO_DE_TEXTO = (e) =>
+    e && (e.tagName === "TEXTAREA" || e.tagName === "SELECT" || (e.tagName === "INPUT" && !["checkbox", "radio", "file", "button", "submit", "range", "color"].includes(e.type)));
+  document.addEventListener("focusin", (ev) => {
+    if (ES_CAMPO_DE_TEXTO(ev.target)) document.body.classList.add("escribiendo");
+  });
+  document.addEventListener("focusout", () => {
+    // Si pasa de un campo a otro, el siguiente focusin lo vuelve a marcar.
+    setTimeout(() => {
+      if (!ES_CAMPO_DE_TEXTO(document.activeElement)) document.body.classList.remove("escribiendo");
+    }, 0);
+  });
+
   window.PortalMenu = { alMostrarPantalla, irATab, abrirMas, cerrarMas };
 })();

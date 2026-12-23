@@ -2006,7 +2006,10 @@ transition:.15s;
 .fila-menu:active{ transform:scale(.98); background:#fff0f6; }
 
 /* ---------- Tarjetas del Inicio ---------- */
-.inicio-aviso-datos{ margin-top:4px; }
+/* «Actualiza tus datos» y su aviso de «¡Gracias!» con aire antes del saludo
+   (estaban pegados: 0 px, en todos los tamaños; 2026-12-22). */
+.inicio-aviso-datos{ margin:4px 0 16px; }
+#tabInicio > #mensajeActualizaDatosOk{ margin:0 0 16px; text-align:center; }
 .inicio-tarjetas{ display:grid; gap:12px; margin-top:12px; }
 @media(min-width:900px){ .inicio-tarjetas{ grid-template-columns:1fr 1fr; } }
 .inicio-tarjeta{
@@ -2175,3 +2178,22 @@ letter-spacing:.03em;
 .inicio-fechas{ margin:8px 0 4px; }
 .inicio-fecha{ display:inline-block; padding:5px 10px; border-radius:10px; background:#fff0f6; color:#8a3b5e; font-size:13px; font-weight:700; }
 .inicio-racha{ font-size:15px; font-weight:800; color:#c2410c; margin-top:6px; }
+
+/* ---------- Espacios en el celular (2026-12-22) ----------
+   Solo diseño: separa bloques que quedaban pegados y evita que la barra de
+   abajo tape lo que se está escribiendo. */
+/* Mensajes de «✅ listo» dentro de las pestañas: aire también debajo. */
+.tab-panel .mensaje-clave-ok{ margin-bottom:12px; }
+/* Pagos especiales: «Generar link de pago» y «Subir comprobante» estaban pegados. */
+.pago-especial-abono + .btn-subir-archivo-historial,
+.pago-especial-abono + .comprobante-ok{ margin-top:12px; }
+/* Mi familia: el buscador para unir hermanas salía pegado al enlace. */
+#bloqueUnirFamilia{ margin-top:12px; }
+/* Al tocar un campo, el navegador lo sube por encima de la barra de abajo. */
+html{ scroll-padding-bottom:calc(110px + env(safe-area-inset-bottom)); }
+/* Con el teclado abierto en el celular la barra de abajo se esconde (en
+   Android subía pegada al teclado y tapaba el campo). Vuelve al terminar. */
+@media(max-width:899px){
+  body.escribiendo .app-nav, body.escribiendo .fondo-mas{ display:none; }
+  body.escribiendo.con-menu{ padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
+}
