@@ -1817,3 +1817,361 @@ textarea.ad-input{ resize:vertical; min-height:80px; }
 .ad-foto-img{ width:120px; height:120px; object-fit:cover; border-radius:50%; border:3px solid #ffd8ea; }
 .ad-foto-boton{ text-align:center; box-sizing:border-box; }
 .ad-volver{ width:100%; margin-top:16px; }
+
+/*=====================================
+MENÚ DEL PORTAL (portal-menu.js, 2026-12-22)
+Celular: barra fija abajo (Inicio, Clases, Pagos, Mensajes, Más), por
+encima del área segura del iPhone (env(safe-area-inset-bottom) solo
+funciona con viewport-fit=cover en el <meta viewport>). Computadora
+(900 px o más): menú fijo a la izquierda.
+=====================================*/
+
+/* Campos de 16 px o más: con menos, Safari del iPhone hace zoom al tocar el
+   campo. La regla por elemento cubre los campos sin clase; las de abajo, los
+   que tenían su propio tamaño más chico. */
+input, select, textarea{ font-size:16px; }
+.buscador, .input-cumple, .pago-especial-input-monto, .input-clave-chica,
+.chat-input, .ad-fila-fecha select{ font-size:16px; }
+
+body.con-menu{
+padding-bottom:calc(96px + env(safe-area-inset-bottom));
+}
+body.con-menu .container{ margin-top:4px; }
+body.con-menu .logo{ max-width:120px; width:40%; animation:none; margin-bottom:0; }
+body.con-menu .title{ display:none; }
+
+.app-nav{
+position:fixed;
+left:0;
+right:0;
+bottom:0;
+z-index:40;
+display:flex;
+justify-content:space-around;
+align-items:stretch;
+gap:2px;
+padding:6px max(8px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
+background:rgba(255,255,255,.96);
+-webkit-backdrop-filter:blur(14px);
+backdrop-filter:blur(14px);
+border-top:1px solid #ffd8ea;
+box-shadow:0 -6px 20px rgba(239,75,155,.10);
+}
+.app-nav > button{
+flex:1;
+min-width:0;
+min-height:56px;
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+gap:2px;
+border:none;
+border-radius:14px;
+background:none;
+color:#8a6a7c;
+font-family:inherit;
+font-size:11.5px;
+font-weight:600;
+cursor:pointer;
+-webkit-tap-highlight-color:transparent;
+}
+.app-nav-ico{ font-size:22px; line-height:1; }
+.app-nav > button.activo{ color:#ef4b9b; background:#fff0f6; font-weight:800; }
+.app-nav > button:focus-visible{ outline:2px solid #ef4b9b; outline-offset:-2px; }
+/* El juego y los visores van encima de la barra. */
+body.juego-baile-abierto .app-nav{ display:none; }
+
+@media(min-width:900px){
+  body.con-menu{ padding-left:280px; padding-bottom:30px; }
+  body.con-menu .container{ max-width:860px; }
+  .app-nav{
+    top:0;
+    right:auto;
+    width:260px;
+    flex-direction:column;
+    justify-content:flex-start;
+    gap:6px;
+    padding:28px 14px;
+    border-top:none;
+    border-right:1px solid #ffd8ea;
+    box-shadow:6px 0 20px rgba(239,75,155,.08);
+  }
+  .app-nav{ overflow-y:auto; overscroll-behavior:contain; }
+  .app-nav > button{
+    flex:none;
+    flex-direction:row;
+    justify-content:flex-start;
+    gap:12px;
+    min-height:48px;
+    padding:0 14px;
+    font-size:15px;
+  }
+}
+
+/* ---------- Cabecera y pestañas ---------- */
+.app-cabecera{
+display:flex;
+align-items:center;
+gap:14px;
+text-align:left;
+margin:6px 0 12px;
+}
+/* Foto de la alumna (o sus iniciales): arriba del Inicio y, en computadora,
+   arriba del menú. Al tocarla lleva a «Mi perfil». */
+.avatar-alumna{
+position:relative;
+flex:none;
+width:60px;
+height:60px;
+padding:0;
+border:3px solid #fff;
+border-radius:50%;
+overflow:hidden;
+background:linear-gradient(135deg,#ff9ed2,#ef4b9b);
+box-shadow:0 8px 18px rgba(239,75,155,.28);
+cursor:pointer;
+-webkit-tap-highlight-color:transparent;
+}
+.avatar-alumna:focus-visible{ outline:3px solid #ef4b9b; outline-offset:2px; }
+.avatar-alumna:active{ transform:scale(.96); }
+.avatar-alumna img,
+.app-cabecera .avatar-alumna .foto-perfil{
+display:block;
+width:100%;
+height:100%;
+margin:0;
+border:none;
+border-radius:0;
+box-shadow:none;
+object-fit:cover;
+}
+.avatar-iniciales{
+position:absolute;
+inset:0;
+display:flex;
+align-items:center;
+justify-content:center;
+color:#fff;
+font-size:22px;
+font-weight:800;
+letter-spacing:.02em;
+}
+.app-cabecera-texto{ min-width:0; }
+.app-saludo{
+font-size:clamp(20px,5.5vw,24px);
+font-weight:800;
+color:#ef4b9b;
+line-height:1.2;
+}
+.app-cabecera .perfil-nombre{
+font-size:13px;
+font-weight:600;
+color:#a15277;
+margin:2px 0 0;
+overflow-wrap:anywhere;
+}
+#pantallaPerfil .chips-familia{ justify-content:flex-start; margin-bottom:12px; }
+#pantallaPerfil .chip-familia{ min-height:44px; }
+
+.tab-panel{ text-align:left; animation:fadeIn .25s ease; }
+.tab-titulo{ font-size:clamp(20px,5.2vw,24px); font-weight:800; color:#ef4b9b; margin:4px 0 12px; }
+.tab-subtitulo{ font-size:15px; font-weight:800; color:#a15277; margin:22px 0 10px; }
+.tab-panel .btn-grande{ margin-top:14px; }
+.tab-panel .btn-secundario{ min-height:48px; }
+.tab-panel .btn-enlace{ min-height:44px; }
+
+/* ---------- Filas de menú (Mensajes, Show, Jugar) ---------- */
+.lista-menu{ display:flex; flex-direction:column; gap:10px; margin:8px 0; }
+.fila-menu{
+width:100%;
+min-height:56px;
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:10px;
+padding:12px 16px;
+border:2px solid #ffe3f0;
+border-radius:16px;
+background:#fff;
+color:#5a3a4c;
+font-family:inherit;
+font-size:15.5px;
+font-weight:700;
+text-align:left;
+cursor:pointer;
+transition:.15s;
+}
+.fila-menu::after{ content:"›"; font-size:24px; color:#ef4b9b; line-height:1; }
+.fila-menu:active{ transform:scale(.98); background:#fff0f6; }
+
+/* ---------- Tarjetas del Inicio ---------- */
+.inicio-aviso-datos{ margin-top:4px; }
+.inicio-tarjetas{ display:grid; gap:12px; margin-top:12px; }
+@media(min-width:900px){ .inicio-tarjetas{ grid-template-columns:1fr 1fr; } }
+.inicio-tarjeta{
+background:#fff;
+border:2px solid #ffe3f0;
+border-radius:20px;
+padding:14px 16px;
+box-shadow:0 6px 16px rgba(239,75,155,.08);
+cursor:pointer;
+min-height:44px;
+transition:.15s;
+-webkit-tap-highlight-color:transparent;
+}
+.inicio-tarjeta:active{ transform:scale(.98); }
+.inicio-tarjeta:focus-visible{ outline:2px solid #ef4b9b; outline-offset:2px; }
+.inicio-tarjeta-cab{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.inicio-tarjeta-icono{ font-size:20px; }
+.inicio-tarjeta-titulo{ flex:1; font-size:14px; font-weight:800; color:#a15277; text-transform:uppercase; letter-spacing:.03em; }
+.inicio-tarjeta-flecha{ font-size:24px; color:#ef4b9b; line-height:1; }
+.inicio-tarjeta-fuerte{ font-size:17px; font-weight:800; color:#4a2a3c; overflow-wrap:anywhere; }
+.inicio-tarjeta-texto{ font-size:14.5px; color:#555; margin-top:2px; overflow-wrap:anywhere; white-space:pre-line; }
+.inicio-tarjeta-texto.suave{ font-size:13px; color:#9a7a8c; }
+.inicio-tarjeta-texto.recorte{ display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.inicio-tarjeta.cargando .inicio-tarjeta-cuerpo{ opacity:.6; }
+.inicio-fila{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.inicio-monto{ font-size:20px; font-weight:800; color:#4a2a3c; }
+.inicio-btn{ display:block; text-align:center; text-decoration:none; margin-top:12px !important; padding:13px; min-height:48px; }
+.inicio-chips{ display:flex; flex-wrap:wrap; gap:8px; }
+.inicio-chip{
+min-height:44px;
+padding:8px 14px;
+border:2px solid #ffd8ea;
+border-radius:999px;
+background:#fff0f6;
+color:#a15277;
+font-family:inherit;
+font-size:14px;
+font-weight:700;
+cursor:pointer;
+}
+
+/* ---------- Próxima clase dentro de «Clases» ---------- */
+.clases-proxima{
+background:linear-gradient(135deg,#fff0f6,#fff8f0);
+border:2px solid #ffd8ea;
+border-radius:20px;
+padding:14px 16px;
+margin-bottom:12px;
+}
+.clases-proxima-titulo{ font-size:13px; font-weight:800; color:#a15277; text-transform:uppercase; letter-spacing:.03em; }
+.clases-proxima-grupo{ font-size:19px; font-weight:800; color:#4a2a3c; margin-top:2px; }
+.clases-proxima-hora{ font-size:15px; color:#555; }
+
+/* ---------- Foto y nombre arriba del menú (solo computadora) ---------- */
+.app-nav-perfil{ display:none; }
+@media(min-width:900px){
+  .app-nav-perfil{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:8px;
+    padding:0 8px 16px;
+    margin-bottom:6px;
+    border-bottom:1px solid #ffe3f0;
+    text-align:center;
+  }
+  .app-nav-perfil .avatar-alumna{ width:84px; height:84px; }
+  .app-nav-perfil .avatar-iniciales{ font-size:30px; }
+  .app-nav-nombre{ font-size:14px; font-weight:800; color:#a15277; overflow-wrap:anywhere; }
+}
+
+/* ---------- Panel «Más» ----------
+   Celular: sube desde la barra de abajo, encima de la pantalla; si no cabe,
+   se desliza por dentro. Computadora: se despliega dentro del menú, debajo de
+   «Más». */
+.fondo-mas{
+position:fixed;
+inset:0;
+z-index:39;
+background:rgba(60,20,45,.35);
+animation:fadeIn .2s ease;
+}
+.panel-mas{
+position:absolute;
+left:8px;
+right:8px;
+bottom:calc(100% + 8px);
+max-height:calc(100dvh - 120px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+overflow-y:auto;
+overscroll-behavior:contain;
+-webkit-overflow-scrolling:touch;
+display:flex;
+flex-direction:column;
+gap:8px;
+padding:14px 12px;
+background:#fff;
+border:1px solid #ffd8ea;
+border-radius:22px;
+box-shadow:0 -10px 30px rgba(239,75,155,.20);
+animation:subirMas .22s ease;
+text-align:left;
+}
+@keyframes subirMas{
+from{ opacity:0; transform:translateY(24px); }
+to{ opacity:1; transform:translateY(0); }
+}
+.panel-mas-titulo{ font-size:13px; font-weight:800; color:#a15277; text-transform:uppercase; letter-spacing:.04em; padding:0 6px 2px; }
+.panel-mas .fila-menu{ flex:none; min-height:52px; font-size:15px; }
+.panel-mas .fila-salir{ color:#c2185b; border-color:#ffd3e6; }
+.panel-mas .btn-enlace{ min-height:44px; }
+@media(max-width:899px){
+  /* Con el panel abierto, la pantalla de atrás no se mueve al deslizar. */
+  body.mas-abierto{ overflow:hidden; }
+}
+@media(min-width:900px){
+  .fondo-mas{ display:none !important; }
+  .panel-mas{
+    position:static;
+    max-height:none;
+    overflow:visible;
+    padding:4px 0 8px 10px;
+    gap:6px;
+    background:none;
+    border:none;
+    border-left:2px solid #ffe3f0;
+    border-radius:0;
+    box-shadow:none;
+    animation:fadeIn .2s ease;
+  }
+  .panel-mas-titulo{ display:none; }
+  .panel-mas .fila-menu{ min-height:44px; padding:8px 12px; font-size:14px; border-width:1px; }
+  .panel-mas .fila-menu::after{ font-size:18px; }
+}
+
+/* «No hay clase» por feriado (lista de Recepción → «📅 Días feriados»). */
+.inicio-sin-clase{
+font-size:13.5px;
+font-weight:700;
+color:#b23a6b;
+background:#fff0f6;
+border:1px solid #ffd3e6;
+border-radius:10px;
+padding:6px 10px;
+margin:4px 0 6px;
+overflow-wrap:anywhere;
+}
+
+/* Sellos de las tarjetas fijas del Inicio: se entiende de una vez el estado. */
+.inicio-sello{
+display:inline-block;
+padding:5px 12px;
+margin-bottom:8px;
+border-radius:999px;
+font-size:14px;
+font-weight:800;
+letter-spacing:.03em;
+}
+.inicio-sello-aldia{ background:#e4f7ea; color:#1d7a3e; border:1px solid #b7e6c6; }
+.inicio-sello-pendiente{ background:#ffe8e8; color:#b42318; border:1px solid #ffc9c4; }
+.inicio-sello-revision{ background:#fff5d6; color:#8a6100; border:1px solid #f3dc92; }
+.inicio-sello-neutro{ background:#f1edf0; color:#6b5562; border:1px solid #e2d8de; }
+.inicio-mora{ font-size:14px; font-weight:700; color:#b42318; margin-top:4px; overflow-wrap:anywhere; }
+.inicio-btn-sec{ display:block; width:100%; text-align:center; text-decoration:none; margin-top:10px; min-height:48px; padding:12px; font-size:15px; }
+.inicio-especial{ border-top:1px dashed #ffd8ea; padding-top:10px; margin-top:10px; }
+.inicio-especial:first-of-type{ border-top:none; padding-top:0; margin-top:0; }
+.inicio-fechas{ margin:8px 0 4px; }
+.inicio-fecha{ display:inline-block; padding:5px 10px; border-radius:10px; background:#fff0f6; color:#8a3b5e; font-size:13px; font-weight:700; }
+.inicio-racha{ font-size:15px; font-weight:800; color:#c2410c; margin-top:6px; }

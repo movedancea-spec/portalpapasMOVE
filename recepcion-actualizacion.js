@@ -149,7 +149,7 @@
     const cont = $("adContenido");
     cont.replaceChildren();
     if (parte === "general") {
-      cont.append(cajaInterruptor("activa", "General (toda la academia)", datos.config.activa), cajaAnio());
+      cont.append(cajaInterruptor("activa", "General (toda la academia)", datos.config.activa), cajaAnio(), cajaTarjetasInicio());
       cont.append(editorTerminos("Academia"), editorTerminos("Adultos"));
     } else {
       cont.append(cajaInterruptor("especialActiva", "Grupo especial", datos.config.especialActiva));
@@ -158,6 +158,88 @@
     }
     cont.append(listado());
     candados();
+  }
+
+  // ---------- Tarjetas del Inicio del portal (2026-12-22) ----------
+  // Qué tarjetas ven las familias en el Inicio del portal y en qué orden.
+  // Se guarda en CONFIGURACION GENERAL."INICIO PORTAL TARJETAS" con la Clave
+  // de Recepción. El aviso «Actualiza tus datos» no está en la lista: va
+  // siempre arriba de todo y depende solo del interruptor de aquí arriba.
+  let tarjetasInicio = null; // [{ id, nombre, visible }]
+  let tarjetasCambiadas = false;
+  let tarjetasMensaje = "";
+
+  function cajaTarjetasInicio() {
+    const caja = n("div", "ad-caja");
+    caja.append(n("p", "subtitulo", "🏠 Tarjetas del Inicio del portal"));
+    caja.append(n("p", "pista-campo", "Elige qué tarjetas ven las familias al entrar al portal y en qué orden. El aviso «📝 Actualiza tus datos» siempre va arriba de todo (solo mientras le falte a la alumna). Mensualidad, pagos especiales y asistencia siempre se ven: solo se pueden mover. Las del show solo salen si están encendidas en Alumnas Show."));
+    if (!tarjetasInicio) {
+      caja.append(n("p", "lista-vacia", "Cargando..."));
+      llamar({ accion: "recepcionObtenerInicioPortal" })
+        .then((d) => {
+          tarjetasInicio = d.tarjetas;
+          tarjetasCambiadas = false;
+          pintar();
+        })
+        .catch((e) => {
+          tarjetasMensaje = e.message;
+          tarjetasInicio = [];
+          pintar();
+        });
+      return caja;
+    }
+    const lista = n("div", "ad-tarjetas-lista");
+    tarjetasInicio.forEach((t, i) => {
+      const fila = n("div", "ad-tarjeta-fila");
+      const etiqueta = n("label", "ad-tarjeta-nombre");
+      const casilla = n("input");
+      casilla.type = "checkbox";
+      // Mensualidad, pagos especiales y asistencia salen siempre (decisión de
+      // Ana): se pueden mover, no ocultar (el Worker lo revisa igual).
+      casilla.checked = t.fija ? true : t.visible;
+      casilla.disabled = !!t.fija;
+      casilla.addEventListener("change", () => {
+        t.visible = casilla.checked;
+        tarjetasCambiadas = true;
+        pintar();
+      });
+      etiqueta.append(casilla, n("span", "", t.nombre || t.id));
+      if (t.fija) etiqueta.append(n("span", "ad-tarjeta-fija", "siempre visible"));
+      const mover = (d) => () => {
+        const j = i + d;
+        if (j < 0 || j >= tarjetasInicio.length) return;
+        [tarjetasInicio[i], tarjetasInicio[j]] = [tarjetasInicio[j], tarjetasInicio[i]];
+        tarjetasCambiadas = true;
+        pintar();
+      };
+      const subir = boton("▲", "btn-secundario btn-chico ad-tarjeta-mover", mover(-1));
+      subir.disabled = i === 0;
+      subir.setAttribute("aria-label", `Subir ${t.nombre || t.id}`);
+      const bajar = boton("▼", "btn-secundario btn-chico ad-tarjeta-mover", mover(1));
+      bajar.disabled = i === tarjetasInicio.length - 1;
+      bajar.setAttribute("aria-label", `Bajar ${t.nombre || t.id}`);
+      fila.append(etiqueta, subir, bajar);
+      lista.append(fila);
+    });
+    caja.append(lista);
+    const guardar = boton(tarjetasCambiadas ? "Guardar tarjetas" : "Sin cambios", "btn-grande btn-siguiente btn-chico", async () => {
+      guardar.disabled = true;
+      tarjetasMensaje = "Guardando...";
+      try {
+        const d = await llamar({ accion: "recepcionGuardarInicioPortal", tarjetas: tarjetasInicio.map((t) => ({ id: t.id, visible: t.visible })) });
+        const nombres = Object.fromEntries(tarjetasInicio.map((t) => [t.id, t.nombre]));
+        tarjetasInicio = d.tarjetas.map((t) => ({ ...t, nombre: nombres[t.id] }));
+        tarjetasCambiadas = false;
+        tarjetasMensaje = "✅ Guardado. Las familias lo ven al volver a abrir el portal.";
+      } catch (e) {
+        tarjetasMensaje = e.message;
+      }
+      pintar();
+    });
+    guardar.disabled = !tarjetasCambiadas;
+    caja.append(guardar);
+    if (tarjetasMensaje) caja.append(n("p", "pista-campo", tarjetasMensaje));
+    return caja;
   }
 
   function cajaInterruptor(campo, nombre, activa) {

@@ -42,7 +42,17 @@
   function pintarTarjeta() {
     const b = $("btnActualizaDatos");
     if (!b) return;
-    b.hidden = !(estado && estado.visible);
+    // Menú nuevo (2026-12-22, decisión de Ana): el aviso de arriba del Inicio
+    // solo sale mientras falta actualizar; ya completa, desaparece y queda el
+    // botón de «Más» (btnActualizaDatosMas) para volver a verlos.
+    const mas = $("btnActualizaDatosMas");
+    const visible = !!(estado && estado.visible);
+    const yaCompleta = visible && estado.estado === "completa";
+    if (mas) {
+      mas.hidden = !visible;
+      if (visible) mas.textContent = yaCompleta ? `✅ Mis datos ${estado.anio}: actualizados el ${estado.fechaTexto}` : `📝 Actualiza tus datos ${estado.anio}`;
+    }
+    b.hidden = !visible || (mas && yaCompleta);
     if (b.hidden) return;
     const completa = estado.estado === "completa";
     b.classList.toggle("ad-tarjeta-lista", completa);
@@ -58,6 +68,7 @@
     const b = $("btnActualizaDatos");
     if (!b) return;
     b.hidden = true;
+    if ($("btnActualizaDatosMas")) $("btnActualizaDatosMas").hidden = true;
     estado = null;
     if (!alumnaSeleccionada) return;
     const id = alumnaSeleccionada.id;
@@ -353,6 +364,8 @@
 
   const b = $("btnActualizaDatos");
   if (b) b.addEventListener("click", abrir);
+  const bMas = $("btnActualizaDatosMas");
+  if (bMas) bMas.addEventListener("click", abrir);
   const atras = $("btnAtrasActualizaDatos");
   if (atras) atras.addEventListener("click", () => mostrarPantalla("pantallaPerfil"));
 })();
