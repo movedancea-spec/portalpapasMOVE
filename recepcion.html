@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="recepcion.css?v=mens-v1" />
+<link rel="stylesheet" href="recepcion.css?v=menu-v2" />
 </head>
 <body>
 
@@ -106,10 +106,6 @@
       <button class="btn-menu" id="btnMenuExtranamos" type="button">
         <span class="btn-menu-icono">💗</span>
         <span class="btn-menu-texto">Las extrañamos</span>
-      </button>
-      <button class="btn-menu" id="btnMenuMensualidades" type="button">
-        <span class="btn-menu-icono">🗓️</span>
-        <span class="btn-menu-texto">Mensualidades del mes</span>
       </button>
       <button class="btn-menu" id="btnMenuFeriados" type="button">
         <span class="btn-menu-icono">📅</span>
@@ -647,24 +643,6 @@
     <p class="mensaje-form" id="mensajeFeriado"></p>
 
     <div id="listaFeriados" class="lista-resultados" style="margin-top:16px;"></div>
-  </section>
-
-  <!-- ============ PANTALLA: MENSUALIDADES DEL MES (recepcion-mensualidades.js) ============
-       El Worker arma la lista de cada mes; se crean SOLO al confirmar con la
-       Clave de Dirección. Nunca edita ni borra mensualidades. -->
-  <section id="pantallaMensualidades" class="pantalla" hidden>
-    <div class="barra-superior">
-      <button class="btn-volver" id="btnVolverMensualidades" type="button">← Menú</button>
-      <span class="barra-titulo">🗓️ Mensualidades del mes</span>
-    </div>
-    <p class="pista-campo">Ver la lista es libre. Crear las mensualidades y cambiar los meses que no se cobran pide la Clave de Dirección. Nunca se crea nada sin que lo confirmes aquí.</p>
-    <div class="mens-elegir">
-      <select id="mensMes" class="input-texto" aria-label="Mes"></select>
-      <input type="number" id="mensAnio" class="input-texto" min="2024" max="2100" aria-label="Año" />
-      <button class="btn-secundario btn-chico" id="btnMensVer" type="button">Ver lista</button>
-    </div>
-    <p class="mensaje-form" id="mensajeMensualidades"></p>
-    <div id="mensContenido"></div>
   </section>
 
   <!-- ============ PANTALLA: PRECIOS Y HORARIOS ============ -->
@@ -1925,6 +1903,5 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="fichas-editor.js?v=fichas-v1"></script>
 <script src="recepcion-actualizacion.js?v=menu-v2"></script>
-<script src="recepcion-mensualidades.js?v=mens-v1"></script>
 </body>
 </html>

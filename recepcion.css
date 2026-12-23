@@ -2126,16 +2126,3 @@ body.sin-scroll{ overflow:hidden; }
 .ad-tarjeta-nombre input{ width:20px; height:20px; flex:none; }
 .ad-tarjeta-mover{ flex:none; min-width:40px; min-height:40px; padding:0; }
 .ad-tarjeta-fija{ font-size:11px; font-weight:700; color:#8a6a7c; background:#f6eef2; border-radius:999px; padding:2px 8px; white-space:nowrap; }
-
-/* Mensualidades del mes (recepcion-mensualidades.js, 2026-12-22) */
-.mens-elegir{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
-.mens-elegir select, .mens-elegir input{ width:auto; flex:1; min-width:110px; font-size:16px; }
-.mens-grupo{ background:white; border:1px solid #f3d3e3; border-radius:14px; padding:10px 12px; margin-top:10px; }
-.mens-grupo summary{ font-weight:700; cursor:pointer; min-height:32px; }
-.mens-lista{ margin:8px 0 0 18px; display:grid; gap:4px; }
-.mens-crear{ margin-top:10px; }
-.mens-crear input{ font-size:16px; }
-.mens-botones{ display:flex; gap:8px; flex-wrap:wrap; }
-.mens-botones > *{ flex:1; }
-.mens-meses{ display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:6px; margin:8px 0; }
-.mens-mes{ display:flex; align-items:center; gap:6px; min-height:36px; }
