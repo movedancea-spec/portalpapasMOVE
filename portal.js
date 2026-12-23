@@ -299,6 +299,15 @@ function mostrarAvisoMantenimiento(estado, mensaje) {
   capa.appendChild(caja);
 }
 
+// Las llamadas que bajan un archivo (fotos del show y de trajes) no pasan por
+// llamarWorker y no mandaban el acceso de prueba: con el portal en
+// mantenimiento, quien probaba con ese acceso veía «No se pudo cargar la foto»
+// (ya pasaba en el portal anterior). Con el portal abierto no cambia nada.
+function conAccesoPrueba(cuerpo) {
+  const accesoPrueba = leerAccesoPruebaPortal();
+  return accesoPrueba ? { ...cuerpo, accesoPruebaPortal: accesoPrueba } : cuerpo;
+}
+
 async function llamarWorker(payload) {
   const accesoPrueba = leerAccesoPruebaPortal();
   const res = await fetch(WORKER_URL, {
@@ -4597,7 +4606,7 @@ async function pedirFotoShow(que, baile) {
   const resp = await fetch(WORKER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ accion: "fotoShowFamilia", alumnaId: alumnaSeleccionada.id, ...credencialesAlumna(), que, baile }),
+    body: JSON.stringify(conAccesoPrueba({ accion: "fotoShowFamilia", alumnaId: alumnaSeleccionada.id, ...credencialesAlumna(), que, baile })),
   });
   if (!resp.ok) throw new Error("No se pudo cargar la foto. Intenta de nuevo.");
   return resp.blob();
@@ -4679,7 +4688,7 @@ function avisarDescargaFotoShow(baile, conMarco) {
     fetch(WORKER_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ accion: "fotoShowDescargaRegistrar", alumnaId: alumnaSeleccionada.id, ...credencialesAlumna(), baile, conMarco }),
+      body: JSON.stringify(conAccesoPrueba({ accion: "fotoShowDescargaRegistrar", alumnaId: alumnaSeleccionada.id, ...credencialesAlumna(), baile, conMarco })),
       keepalive: true,
     }).catch(() => {});
   } catch (e) {
@@ -4915,7 +4924,7 @@ function pedirFotoTraje(traje, tipo, foto, llave) {
   const promesa = fetch(WORKER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ accion: "fotoTrajeFamilia", alumnaId: alumnaSeleccionada.id, ...credencialesAlumna(), traje, tipo, foto }),
+    body: JSON.stringify(conAccesoPrueba({ accion: "fotoTrajeFamilia", alumnaId: alumnaSeleccionada.id, ...credencialesAlumna(), traje, tipo, foto })),
   }).then(async (resp) => {
     if (!resp.ok) throw new Error("No se pudo cargar la foto.");
     return URL.createObjectURL(await resp.blob());

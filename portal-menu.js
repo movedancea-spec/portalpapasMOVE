@@ -118,7 +118,7 @@
     const arriba = pila[pila.length - 1];
     if (!arriba || !arriba.mas) {
       pintarMas(false);
-      if (despues) despues();
+      if (despues) setTimeout(despues, 0);
       return;
     }
     pila.pop();
@@ -320,7 +320,9 @@
   }
 
   const vigente = (consulta, alumnaId) => consulta === consultaInicio && hayAlumna() && hayAlumna().id === alumnaId;
-  const abrirDentro = (tab, botonId) => irATab(tab, () => { const b = $(botonId); if (b && !b.hidden) b.click(); });
+  // Lo que se abre desde el Inicio se abre DIRECTO (sin pasar por su
+  // pestaña), así el «atrás» regresa al Inicio (pedido de Ana, 2026-12-22).
+  const abrirDesdeInicio = (botonId) => { const b = $(botonId); if (b && !b.hidden) b.click(); };
 
   // Tarjetas que salen SIEMPRE (decisión de Ana, 2026-12-22): Recepción las
   // puede mover, pero no ocultar. Si un dato no se puede leer, la tarjeta lo
@@ -420,7 +422,7 @@
         nodosSin.push(elemento("p", "inicio-mora", `⚠️ Falta${anteriores.length === 1 ? "" : "n"}: ${listaSin}.`));
         const b = elemento("button", "btn-secundario btn-ancho inicio-btn-sec", "Ver y pagar meses anteriores");
         b.type = "button";
-        b.addEventListener("click", () => abrirDentro("pagos", "btnHistorialPagos"));
+        b.addEventListener("click", () => abrirDesdeInicio("btnHistorialPagos"));
         nodosSin.push(b);
       }
       if (historial === null) nodosSin.push(elemento("p", "inicio-tarjeta-texto suave", "No pudimos revisar los meses anteriores."));
@@ -477,7 +479,7 @@
     if (anteriores.length) {
       const b = elemento("button", "btn-secundario btn-ancho inicio-btn-sec", "Ver y pagar meses anteriores");
       b.type = "button";
-      b.addEventListener("click", () => abrirDentro("pagos", "btnHistorialPagos"));
+      b.addEventListener("click", () => abrirDesdeInicio("btnHistorialPagos"));
       nodos.push(b);
     }
     llenar(t, ...nodos);
@@ -662,7 +664,7 @@
   // --- Aviso más reciente de la academia ---
   function tarjetaAviso(consulta) {
     let botonDestino = "btnMensajesAnuncios";
-    const t = tarjeta("avisoAcademia", "📢", "Aviso de la academia", () => abrirDentro("mensajes", botonDestino));
+    const t = tarjeta("avisoAcademia", "📢", "Aviso de la academia", () => abrirDesdeInicio(botonDestino));
     Promise.allSettled([
       llamarWorker({ accion: "obtenerAnunciosMes", publico: "Familias" }),
       llamarWorker({ accion: "obtenerAvisosImportantes" }),
@@ -693,7 +695,7 @@
 
   // --- Último reconocimiento ---
   function tarjetaReconocimientos(consulta, alumnaId) {
-    const t = tarjeta("reconocimientos", "💗", "Reconocimientos", () => abrirDentro("mensajes", "btnMisReconocimientos"));
+    const t = tarjeta("reconocimientos", "💗", "Reconocimientos", () => abrirDesdeInicio("btnMisReconocimientos"));
     llamarWorker({ accion: "reconocimientosDeAlumna", alumnaId, ...credencialesAlumna() })
       .then((d) => {
         if (!vigente(consulta, alumnaId)) return;
@@ -781,7 +783,12 @@
       "click",
       (ev) => {
         const b = ev.target.closest("button");
-        if (!b || b.dataset.irTab || b === dejarPasar) return;
+        // Con el panel cerrado (p. ej. el botón lo «toca» la tarjeta del show
+        // del Inicio) no hay nada que cerrar: el toque sigue directo. Antes se
+        // detenía y se volvía a tocar en el mismo instante, y el navegador
+        // ignora un click() repetido sobre el mismo botón mientras todavía
+        // procesa el primero: no pasaba nada (falla del 2026-12-22).
+        if (!masAbierto || !b || b.dataset.irTab || b === dejarPasar) return;
         ev.stopPropagation();
         cerrarMas(() => {
           dejarPasar = b;

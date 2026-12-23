@@ -352,7 +352,8 @@
       const res = await fetch(WORKER_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accion: "videoShowComprobanteFamilia", compraId: c.compraId, alumnaId: alumnaDelVideo, ...credencialesAlumna() }),
+        // conAccesoPrueba (portal.js): que también funcione probando en mantenimiento.
+        body: JSON.stringify((typeof conAccesoPrueba === "function" ? conAccesoPrueba : (x) => x)({ accion: "videoShowComprobanteFamilia", compraId: c.compraId, alumnaId: alumnaDelVideo, ...credencialesAlumna() })),
       });
       if (!res.ok || (res.headers.get("Content-Type") || "").includes("json")) throw new Error("No se pudo abrir el comprobante.");
       const url = URL.createObjectURL(await res.blob());
