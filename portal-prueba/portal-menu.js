@@ -406,6 +406,28 @@
     const enRevision = pago && estado !== "PAGADO" && (estado === "EN REVISION" || pago.tieneComprobante);
     const debeEste = pago && estado === "PENDIENTE" && !enRevision;
 
+    // Mes que no se cobra (diciembre = Winter Camp): se dice tal cual; solo
+    // cuentan los meses anteriores pendientes.
+    const sinCobro = typeof mesSinMensualidadActual !== "undefined" && mesSinMensualidadActual ? mesSinMensualidadActual : null;
+    if (sinCobro) {
+      const nodosSin = [];
+      if (anteriores.length) nodosSin.push(sello("PENDIENTE", "pendiente"));
+      else if (Array.isArray(historial)) nodosSin.push(sello("AL DÍA", "aldia"));
+      else nodosSin.push(sello("SIN MENSUALIDAD", "neutro"));
+      nodosSin.push(elemento("p", "inicio-tarjeta-texto", sinCobro.texto));
+      if (anteriores.length) {
+        const listaSin = anteriores.map((h) => h.mes + (h.monto ? ` (${quetzales(h.monto)})` : "")).join(", ");
+        nodosSin.push(elemento("p", "inicio-mora", `⚠️ Falta${anteriores.length === 1 ? "" : "n"}: ${listaSin}.`));
+        const b = elemento("button", "btn-secundario btn-ancho inicio-btn-sec", "Ver y pagar meses anteriores");
+        b.type = "button";
+        b.addEventListener("click", () => abrirDentro("pagos", "btnHistorialPagos"));
+        nodosSin.push(b);
+      }
+      if (historial === null) nodosSin.push(elemento("p", "inicio-tarjeta-texto suave", "No pudimos revisar los meses anteriores."));
+      llenar(t, ...nodosSin);
+      return;
+    }
+
     let cabeza;
     if (debeEste || anteriores.length) cabeza = sello("PENDIENTE", "pendiente");
     else if (enRevision) cabeza = sello("EN REVISIÓN", "revision");
