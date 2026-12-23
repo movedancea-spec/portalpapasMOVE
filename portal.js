@@ -40,6 +40,9 @@ const CAMPO_PARTICIPACION_SHOW =
 let alumnas = [];
 let alumnaSeleccionada = null;
 let pagoActual = null;
+// Mes que no se cobra (CONFIGURACION GENERAL."MESES SIN MENSUALIDAD", el
+// Worker lo manda en el perfil): { mes, texto } o null.
+let mesSinMensualidadActual = null;
 let pagosEspecialesActuales = []; // lista actual de Pagos Especiales, para poder refrescar un solo botón sin recargar todo el perfil
 let claveActual = ""; // la clave con la que la alumna entró, se usa para confirmar cambios de clave
 
@@ -466,6 +469,7 @@ function mostrarPerfilDesdeDatos(datos) {
 
   renderChipsFamilia();
   renderPerfil(datos);
+  mesSinMensualidadActual = datos.mesSinMensualidad || null;
   renderPago(datos.pago);
   renderPagosEspeciales(datos.pagosEspeciales);
   el("inputClaveNueva").value = "";
@@ -2474,6 +2478,28 @@ function renderPago(pago) {
   document.dispatchEvent(new CustomEvent("portal:pago", { detail: pagoActual }));
   const seccion = el("seccionPago");
 
+  // Mes que no se cobra: se dice en vez de esconder la sección (decisión de
+  // Ana: «En diciembre no hay mensualidad. El Winter Camp se cobra aparte»).
+  // Si aun así hay un registro de ese mes, no se muestra aquí (Recepción lo revisa).
+  let avisoSinMensualidad = el("pagoSinMensualidad");
+  if (mesSinMensualidadActual) {
+    seccion.hidden = false;
+    if (!avisoSinMensualidad) {
+      avisoSinMensualidad = document.createElement("p");
+      avisoSinMensualidad.id = "pagoSinMensualidad";
+      avisoSinMensualidad.className = "pago-monto";
+      seccion.insertBefore(avisoSinMensualidad, seccion.children[1] || null);
+    }
+    avisoSinMensualidad.textContent = mesSinMensualidadActual.texto;
+    avisoSinMensualidad.hidden = false;
+    ["pagoEstadoBadge", "pagoMonto", "btnGenerarLink", "linkPagar", "bloqueComprobante"].forEach((id) => {
+      const nodo = el(id);
+      if (nodo) (id === "pagoEstadoBadge" ? nodo.parentNode : nodo).hidden = true;
+    });
+    return;
+  }
+  if (avisoSinMensualidad) avisoSinMensualidad.hidden = true;
+  if (el("pagoEstadoBadge")) el("pagoEstadoBadge").parentNode.hidden = false;
   if (!pagoActual) {
     seccion.hidden = true;
     return;
